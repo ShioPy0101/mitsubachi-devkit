@@ -96,7 +96,8 @@ module Lx
       script = case action
                when "seed" then "ai_seed.rb"
                when "system-admin" then "ai_system_admin.rb"
-               else raise ConfigError, "Usage: lx ai <seed|system-admin>"
+               when "accounts" then "ai_accounts.rb"
+               else raise ConfigError, "Usage: lx ai <seed|system-admin|accounts>"
                end
 
       reject_arguments!("ai #{action}")
@@ -180,6 +181,7 @@ module Lx
           pm <command>       Start, stop, restart, inspect, or view service logs
           ai seed            Create local AI feature flag scenarios
           ai system-admin    Create the local system administrator
+          ai accounts        List local AI development accounts
       HELP
       code
     end

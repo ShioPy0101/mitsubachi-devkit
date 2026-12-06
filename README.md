@@ -261,6 +261,8 @@ bin/check
 
 システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
 `devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
+`./lx ai accounts` を実行すると、作成済みのDevKit用アカウントのメールアドレス、全体ロール、
+主所属組織、組織内ロールと状態を確認できます。
 
 ### ローカルPostgreSQLをDevKitで管理する場合
 
