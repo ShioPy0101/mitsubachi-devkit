@@ -259,6 +259,9 @@ bin/check
 
 `lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織でDrawer、ローカル・Drive素材の追加、VAD、MP3生成とDriveItem登録を確認できます。音声認識ジョブ、要約ジョブ、ユーザー・組織別使用量の画面を検証するには対応するアプリ側の実装が必要です。
 
+システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
+`devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
+
 ### ローカルPostgreSQLをDevKitで管理する場合
 
 既定は従来どおり起動済みのPostgreSQLを利用します。DevKitに起動・停止を委ねる場合は、既存のDevKitプロセスを停止し、`config/local.yml` に以下を追加します。

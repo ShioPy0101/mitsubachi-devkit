@@ -93,12 +93,16 @@ module Lx
 
     def ai_command
       action = @argv.shift
-      raise ConfigError, "Usage: lx ai seed" unless action == "seed"
+      script = case action
+               when "seed" then "ai_seed.rb"
+               when "system-admin" then "ai_system_admin.rb"
+               else raise ConfigError, "Usage: lx ai <seed|system-admin>"
+               end
 
-      reject_arguments!("ai seed")
+      reject_arguments!("ai #{action}")
       config.ensure_safe!
       ruby = config.service("ruby")
-      @runner.run!("bin/rails", "runner", @root.join("config/ai_seed.rb").to_s,
+      @runner.run!("bin/rails", "runner", @root.join("config", script).to_s,
                    env: config.local_environment.merge(ruby.env), chdir: ruby.cwd, output: @output)
       0
     end
@@ -175,6 +179,7 @@ module Lx
           doctor             Diagnose the development environment without changing it
           pm <command>       Start, stop, restart, inspect, or view service logs
           ai seed            Create local AI feature flag scenarios
+          ai system-admin    Create the local system administrator
       HELP
       code
     end
