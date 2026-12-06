@@ -289,7 +289,7 @@ curl --fail -H 'Content-Type: application/json' \
 Liveは既存のMockを停止してから起動します。外部通信と利用料金が発生するため、利用が承認された開発アカウントを使用します。
 
 1. [Google AI Studio](https://aistudio.google.com/apikey) で開発用Geminiキーを取得します。GatewayリポジトリのGit管理外の `.dev.vars.live` に、`GEMINI_API_KEY` とローカルHTTP呼び出し用に生成した `DEVKIT_GATEWAY_TOKEN` を設定します。キーはフロントへ渡しません。
-2. 開発用CloudflareアカウントでGatewayのWranglerにログインします。本番デプロイ用Token、mTLSの秘密鍵は使いません。DevKitの `.env.local` か起動時の環境変数に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。
+2. DevKitの `.env.local` に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。バックグラウンドで起動するWranglerのため、GatewayリポジトリのGit管理外の `.env.wrangler.local` に、その開発アカウント専用の `CLOUDFLARE_API_TOKEN` を設定します。本番デプロイ用Token、mTLSの秘密鍵は使いません。
 3. `AI_EXECUTION_MODE=live ./lx pm start --ai` を実行し、`/health` が `live` を返すことを確認します。Liveの推論リクエストには、ローカルのHTTPクライアント側で `Authorization: Bearer <DEVKIT_GATEWAY_TOKEN>` を設定します。`POST /v1/transcriptions` に短いMP3、`POST /v1/summaries` に短い検証用テキストを送り、それぞれの接続を確認します。
 4. 鉄道解析も試す場合は、GatewayのREADMEに従いローカルD1に既存Agentの候補索引を適用し、`/v1/announcement-analyses` を使います。
 
