@@ -1,0 +1,35 @@
+# frozen_string_literal: true
+
+abort "AI development fixtures require Rails development" unless Rails.env.development?
+abort "Run lx setup --ai with the audio feature branches first" unless AiAudioJob.table_exists?
+
+features = {
+  "off" => [],
+  "audio" => %w[ai_material_management audio_material_management audio_material_upload audio_auto_split],
+  "vad" => %w[audio_browser_vad],
+  "browser" => %w[audio_browser_transcription],
+  "cloud" => %w[audio_transcription audio_cloud_transcription],
+  "summary" => %w[audio_ai_summary]
+}
+keys = features.values.flatten.uniq
+base = features.fetch("audio")
+
+Organization.transaction do
+  flags = keys.to_h { |key| [key, FeatureFlag.find_or_create_by!(key: key)] }
+  features.each do |name, options|
+    organization = Organization.find_or_create_by!(name: "DevKit AI / #{name}")
+    email = "devkit-ai-#{name}@example.test"
+    user = User.find_or_create_by!(email: email) do |record|
+      record.password = SecureRandom.hex(24)
+    end
+    membership = organization.organization_memberships.find_or_initialize_by(user: user)
+    membership.update!(role: :organization_admin, status: :active)
+    settings = membership.ai_material_membership_setting || membership.build_ai_material_membership_setting
+    settings.update!(enabled: name != "off", can_upload: name != "off", can_split: name != "off", can_analyze: name != "off")
+    enabled = name == "off" ? [] : base | options
+    flags.each do |key, flag|
+      organization.organization_feature_flags.find_or_initialize_by(feature_flag: flag).update!(enabled: enabled.include?(key))
+    end
+    puts "#{organization.name}  #{email}"
+  end
+end

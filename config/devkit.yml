@@ -119,3 +119,33 @@ services:
       - 1025
       - 8025
     healthcheck: http://127.0.0.1:8025/
+
+ai_startup_order: [ruby_internal, gateway, audio_worker]
+
+ai_services:
+  ruby_internal:
+    cwd: ${RUBY_ROOT}
+    command: [bundle, exec, puma, -C, /dev/null, -e, development, -b, "unix://${RUNTIME_ROOT}/ai/registry.sock", config/ai_internal.ru]
+    env:
+      RAILS_ENV: development
+      RACK_ENV: development
+      FILE_STORAGE_ROOT: ${RUNTIME_ROOT}/storage
+      MITSUBACHI_STORAGE_ROOT: ${RUNTIME_ROOT}/storage
+
+  gateway:
+    cwd: ${GATEWAY_ROOT}
+    command: [node, scripts/dev.mjs]
+    port: 8787
+    healthcheck: http://127.0.0.1:8787/health
+    env:
+      DEVKIT_GATEWAY_STATE: ${RUNTIME_ROOT}/gateway
+
+  audio_worker:
+    cwd: ${GO_ROOT}
+    command: [go, run, ./cmd/audio-worker]
+    env:
+      MITSUBACHI_AI_INTERNAL_SOCKET: ${RUNTIME_ROOT}/ai/registry.sock
+
+managed_postgres_service:
+  cwd: ${DEVKIT_ROOT}
+  command: [postgres, -D, "${RUNTIME_ROOT}/postgres/data", -c, "listen_addresses=", -c, "unix_socket_directories=${RUNTIME_ROOT}/postgres/socket"]

@@ -11,11 +11,12 @@ module Lx
     REPOSITORY_KEYS = %w[ruby front infra].freeze
     PRODUCTION_HOST_PATTERNS = [/(^|\.)shiosalt\.com\z/i, /production/i, /prod[.-]/i].freeze
 
-    attr_reader :root, :data, :local_env
+    attr_reader :root, :data, :local_env, :ai
 
-    def initialize(root:, env: ENV, config_path: nil, local_config_path: nil, env_path: nil)
+    def initialize(root:, ai: false, env: ENV, config_path: nil, local_config_path: nil, env_path: nil)
       @root = Pathname(root).expand_path
       @env = env
+      @ai = ai
       @local_env = load_env_file(env_path || @root.join(".env.local"))
       @context = build_context
       defaults = load_yaml(config_path || @root.join("config/devkit.yml"))
@@ -37,7 +38,9 @@ module Lx
     end
 
     def services
-      fetch("services").map do |name, definition|
+      definitions = ai ? fetch("services").merge(fetch("ai_services")) : fetch("services")
+      definitions = definitions.merge("postgres" => fetch("managed_postgres_service")) if managed_postgres?
+      definitions.map do |name, definition|
         [name, Service.new(name, definition, self)]
       end.to_h
     end
@@ -47,19 +50,31 @@ module Lx
     end
 
     def database_url
-      fetch("database", "url")
+      return fetch("database", "url") unless managed_postgres?
+
+      query = URI.encode_www_form(host: postgres_socket.to_s)
+      "postgresql:///#{database_name}?#{query}"
     end
 
     def database_name
       fetch("database", "name")
     end
 
+    def managed_postgres?
+      fetch("database").fetch("managed", false) == true
+    end
+
+    def postgres_socket
+      runtime_root.join("postgres/socket")
+    end
+
     def managed_service_names
-      fetch("startup_order")
+      postgres = managed_postgres? ? ["postgres"] : []
+      postgres + fetch("startup_order") + (ai ? fetch("ai_startup_order") : [])
     end
 
     def required_commands
-      fetch("required_commands")
+      fetch("required_commands") + (ai ? %w[go ffprobe] : []) + (managed_postgres? ? %w[initdb postgres] : [])
     end
 
     def adminer_version
@@ -84,6 +99,11 @@ module Lx
 
     def local_environment
       @local_env.merge(
+        "GEMINI_API_KEY" => nil,
+        "CLOUDFLARE_API_TOKEN" => nil,
+        "CLOUDFLARE_API_KEY" => nil,
+        "CLOUDFLARE_GLOBAL_API_KEY" => nil,
+        "CLOUDFLARE_ACCOUNT_ID" => nil,
         "DEVKIT_ROOT" => root.to_s,
         "MITSUBACHI_RUBY_ROOT" => repository("ruby").to_s,
         "MITSUBACHI_FRONT_ROOT" => repository("front").to_s,
@@ -122,11 +142,7 @@ module Lx
       fetch("adminer", "url")
       fetch("adminer", "sha256")
       fetch("services")
-      fetch("startup_order").each { |name| service_definition(name) }
-    end
-
-    def service_definition(name)
-      fetch("services").fetch(name.to_s) { raise ConfigError, "startup_order references unknown service: #{name}" }
+      managed_service_names.each { |name| service(name) }
     end
 
     def build_context
@@ -135,6 +151,8 @@ module Lx
       values.merge(
         "DEVKIT_ROOT" => root.to_s,
         "RUNTIME_ROOT" => root.join("runtime").to_s,
+        "GO_ROOT" => values.fetch("MITSUBACHI_GO_ROOT", parent.join("mitsubachi-go").to_s),
+        "GATEWAY_ROOT" => values.fetch("MITSUBACHI_GATEWAY_ROOT", parent.join("mitsubachi-ai-gateway").to_s),
         "RUBY_ROOT" => values.fetch("MITSUBACHI_RUBY_ROOT", parent.join("mitsubachi-ruby").to_s),
         "FRONT_ROOT" => values.fetch("MITSUBACHI_FRONT_ROOT", parent.join("mitsubachi-front").to_s),
         "INFRA_ROOT" => values.fetch("MITSUBACHI_INFRA_ROOT", parent.join("mitsubachi-infra").to_s)
@@ -150,7 +168,7 @@ module Lx
         next if stripped.empty? || stripped.start_with?("#")
 
         key, value = stripped.split("=", 2)
-        raise ConfigError, "Invalid .env.local line: #{stripped}" unless key&.match?(/\A[A-Z][A-Z0-9_]*\z/) && value
+        raise ConfigError, "Invalid .env.local entry" unless key&.match?(/\A[A-Z][A-Z0-9_]*\z/) && value
 
         values[key] = unquote(value.strip)
       end
@@ -193,6 +211,15 @@ module Lx
       database = uri.path.to_s.delete_prefix("/")
       refuse!("database #{database.inspect}") unless database == database_name && database.end_with?("_development")
       refuse!("database host #{uri.host}") if uri.host && !uri.host.empty? && !local_host?(uri.host)
+      if uri.query
+        URI.decode_www_form(uri.query).each do |key, setting|
+          if %w[host hostaddr].include?(key)
+            refuse!("database host option") unless local_host?(setting) || (managed_postgres? && key == "host" && setting == postgres_socket.to_s)
+          elsif %w[service dbname].include?(key)
+            refuse!("database connection override")
+          end
+        end
+      end
     rescue URI::InvalidURIError
       raise SafetyError, "Refusing to start: invalid DATABASE_URL."
     end

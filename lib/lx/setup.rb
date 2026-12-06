@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "lx/database"
+require "lx/process_manager"
 require "lx/adminer"
 require "lx/runtime"
 require "lx/system"
@@ -31,6 +32,7 @@ module Lx
       announce("Installing Adminer #{@config.adminer_version}") if @adminer.install!
 
       announce("Preparing development database")
+      @database.start_managed!(manager: ProcessManager.new(config: @config), output: @output) if @config.managed_postgres?
       @database.prepare!(output: @output)
       announce("Setup complete")
       true
@@ -39,8 +41,10 @@ module Lx
     private
 
     def validate_repositories!
-      {"ruby" => "Gemfile", "front" => "package.json"}.each do |name, marker|
-        path = @config.repository(name)
+      markers = {"ruby" => "Gemfile", "front" => "package.json"}
+      markers.merge!("ruby_internal" => "config/ai_internal.ru", "audio_worker" => "go.mod", "gateway" => "wrangler.dev.jsonc") if @config.ai
+      markers.each do |name, marker|
+        path = @config.service(name).cwd
         raise ConfigError, "Repository not found: #{path}" unless path.join(marker).file?
       end
     end
@@ -59,10 +63,15 @@ module Lx
       end
 
       front = @config.service("front")
-      return if front.cwd.join("node_modules").directory?
+      install_node_dependencies(front, "frontend")
+      install_node_dependencies(@config.service("gateway"), "AI Gateway") if @config.ai
+    end
 
-      announce("Installing frontend dependencies")
-      @runner.run!("npm", "install", chdir: front.cwd, output: @output)
+    def install_node_dependencies(service, label)
+      return if service.cwd.join("node_modules").directory?
+
+      announce("Installing #{label} dependencies")
+      @runner.run!("npm", "install", chdir: service.cwd, output: @output)
     end
 
     def announce(message)

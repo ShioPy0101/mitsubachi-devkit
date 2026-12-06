@@ -231,3 +231,61 @@ bin/check
 ```
 
 主なテスト対象は config parser、兄弟リポジトリ検出、production 拒否、setup、doctor、missing command、起動冪等性、stale PID、stop/restart/status、PID 再利用、port conflict、Nginx Range 配信です。
+
+## AI素材管理の開発
+
+`--ai` を指定すると、既存サービスに加え、Ruby内部API、Go音声ワーカー、ローカルのGatewayを起動します。Rubyの内部APIはDevKitが作る所有者専用ディレクトリ内のUnixソケットを使います。Nginxの外部ルートは追加しません。Goの分割処理は既存のFFmpegとFFprobeを使います。
+
+使用するブランチ
+
+| リポジトリ | ブランチ |
+| --- | --- |
+| mitsubachi-ruby | `feat/audio-browser-vad`（音声素材管理とFeature Flagの子ブランチ） |
+| mitsubachi-front | `feat/audio-browser-vad`（音声素材管理とFeature Flagの子ブランチ） |
+| mitsubachi-go | `feat/audio-browser-vad`（`feat/audio-processing` の子ブランチ） |
+| mitsubachi-ai-gateway | `feat/local-ai-development`（鉄道解析を含む `feat/audio-inference` の子ブランチ） |
+
+兄弟配置以外では `.env.local` で `MITSUBACHI_GO_ROOT`、`MITSUBACHI_GATEWAY_ROOT` を指定します。既存の三つのリポジトリのパス指定も使えます。各サービスの対応ブランチを取得した後に実行します。
+
+```bash
+./lx doctor --ai
+./lx setup --ai
+./lx pm start --ai
+./lx pm status --ai
+./lx ai seed
+./lx pm logs gateway --ai
+./lx pm stop --ai
+```
+
+`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織でDrawer、ローカル・Drive素材の追加、VAD、MP3生成とDriveItem登録を確認できます。音声認識ジョブ、要約ジョブ、ユーザー・組織別使用量の画面を検証するには対応するアプリ側の実装が必要です。
+
+### ローカルPostgreSQLをDevKitで管理する場合
+
+既定は従来どおり起動済みのPostgreSQLを利用します。DevKitに起動・停止を委ねる場合は、既存のDevKitプロセスを停止し、`config/local.yml` に以下を追加します。
+
+```yaml
+database:
+  managed: true
+```
+
+`initdb` と `postgres` をPATHに通し、通常のOSユーザーで実行します。DevKitは自分の `runtime/postgres` に専用データディレクトリとUnixソケットを作成します。TCPは待ち受けません。通常の `setup` または `pm start` でDBを準備し、`pm stop` でDevKit管理のインスタンスを停止します。既存DBからのデータ移行は別作業です。
+
+### MockとLive
+
+既定のMockはキー不要で、Workers AIとGeminiへリクエストを送らず、Gatewayがサンプルの文字起こしと要約を返します。ローカルGatewayは `http://127.0.0.1:8787` です。
+
+```bash
+curl --fail http://127.0.0.1:8787/health
+curl --fail -H 'Content-Type: application/json' \
+  --data '{"transcription":"まもなく、1番線に東京行きの電車がまいります。"}' \
+  http://127.0.0.1:8787/v1/summaries
+```
+
+Liveは既存のMockを停止してから起動します。外部通信と利用料金が発生するため、利用が承認された開発アカウントを使用します。
+
+1. [Google AI Studio](https://aistudio.google.com/apikey) で開発用Geminiキーを取得します。GatewayリポジトリのGit管理外の `.dev.vars.live` に、`GEMINI_API_KEY` とローカルHTTP呼び出し用に生成した `DEVKIT_GATEWAY_TOKEN` を設定します。キーはフロントへ渡しません。
+2. 開発用CloudflareアカウントでGatewayのWranglerにログインします。本番デプロイ用Token、mTLSの秘密鍵は使いません。DevKitの `.env.local` か起動時の環境変数に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。
+3. `AI_EXECUTION_MODE=live ./lx pm start --ai` を実行し、`/health` が `live` を返すことを確認します。Liveの推論リクエストには、ローカルのHTTPクライアント側で `Authorization: Bearer <DEVKIT_GATEWAY_TOKEN>` を設定します。`POST /v1/transcriptions` に短いMP3、`POST /v1/summaries` に短い検証用テキストを送り、それぞれの接続を確認します。
+4. 鉄道解析も試す場合は、GatewayのREADMEに従いローカルD1に既存Agentの候補索引を適用し、`/v1/announcement-analyses` を使います。
+
+Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。ローカルのHTTP入口で本番WAFとmTLSを再現するものではありません。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。
