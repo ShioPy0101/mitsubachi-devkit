@@ -170,6 +170,10 @@ lsof -nP -iTCP:8025 -sTCP:LISTEN
 
 devkit 管理外のプロセスは自動停止しません。所有者を確認して手動停止するか、`config/local.yml` でポートを変更してください。
 
+### `registry.sock` が使用中
+
+`./lx pm stop --ai` の後も古い内部Rubyが残っている場合は、Linuxで `sudo ss -lxnp | rg 'registry\.sock'` を実行して使用中のPIDを確認します。`ps -fp PID` で以前のDevKitのPumaと確認して停止し、AI開発環境を起動し直してください。
+
 ### stale PID
 
 `lx pm status` または `lx pm start` は PID の存在だけでなく実プロセスと開始情報を確認し、stale な `runtime/pids/*.json` を自動削除します。繰り返し stale になる場合は `runtime/logs/<service>.log` を確認してください。

@@ -53,7 +53,7 @@ module Lx
       current = status(name)
       return current if %i[running unhealthy].include?(current.state)
 
-      check_port!(service)
+      check_listener!(service)
       pid = @backend.spawn(
         command: service.command,
         env: @config.process_environment(service),
@@ -150,7 +150,11 @@ module Lx
       nil
     end
 
-    def check_port!(service)
+    def check_listener!(service)
+      if service.unix_socket && @port_probe.unix_open?(service.unix_socket)
+        raise CommandError, "Unix socket #{service.unix_socket} is already in use; refusing to start #{service.name}"
+      end
+
       conflict = service.ports.find { |port| @port_probe.open?("127.0.0.1", port) }
       return unless conflict
 
@@ -158,19 +162,24 @@ module Lx
     end
 
     def wait_until_healthy(service, pid)
-      return unless service.healthcheck
+      return unless service.healthcheck || service.unix_socket
 
       deadline = @backend.monotonic + @config.health_timeout
       loop do
         raise CommandError, "#{service.name} exited during startup; see #{service.log_path}" unless @backend.alive?(pid)
-        return if @health_probe.healthy?(service.healthcheck)
+        ready = if service.unix_socket
+                  @port_probe.unix_open?(service.unix_socket)
+                else
+                  @health_probe.healthy?(service.healthcheck)
+                end
+        return if ready && @backend.alive?(pid)
         break if @backend.monotonic >= deadline
 
         @backend.sleep(0.2)
       end
 
       stop(service.name)
-      raise CommandError, "#{service.name} healthcheck timed out: #{service.healthcheck}"
+      raise CommandError, "#{service.name} healthcheck timed out: #{service.healthcheck || service.unix_socket}"
     end
 
     def state_record(service, pid, identity)

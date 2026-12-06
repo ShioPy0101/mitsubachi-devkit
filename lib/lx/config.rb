@@ -312,6 +312,10 @@ module Lx
         @definition.fetch("env", {}).transform_values(&:to_s)
       end
 
+      def unix_socket
+        @definition["unix_socket"]
+      end
+
       def healthcheck
         @definition["healthcheck"]
       end

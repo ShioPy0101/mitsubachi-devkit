@@ -124,6 +124,7 @@ ai_startup_order: [ruby_internal, gateway, audio_worker]
 
 ai_services:
   ruby_internal:
+    unix_socket: ${RUNTIME_ROOT}/ai/registry.sock
     cwd: ${RUBY_ROOT}
     command: [bundle, exec, puma, -C, /dev/null, -e, development, -b, "unix://${RUNTIME_ROOT}/ai/registry.sock", config/ai_internal.ru]
     env:
