@@ -257,7 +257,7 @@ bin/check
 ./lx pm stop --ai
 ```
 
-`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織でDrawer、ローカル・Drive素材の追加、VAD、MP3生成とDriveItem登録を確認できます。`devkit-ai-full@example.test` でブラウザ文字起こし・Workers AI・Gemini要約を選べます。`devkit-ai-quota@example.test` ではクラウド解析が利用上限で拒否され、分割は実行できます。
+`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織では通常のDriveへアップロードした音声を選択し、「AIで素材を整理」を実行します。`devkit-ai-full@example.test` の初期設定はブラウザVAD・ブラウザ文字起こし・Gemini補正です。Workers AI文字起こしは `devkit-ai-cloud@example.test` で検証できます。`devkit-ai-quota@example.test` ではクラウド解析が利用上限で拒否され、分割は実行できます。
 
 システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
 `devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
@@ -291,8 +291,8 @@ Liveは既存のMockを停止してから起動します。外部通信と利用
 1. [Google AI Studio](https://aistudio.google.com/apikey) で開発用Geminiキーを取得します。GatewayリポジトリのGit管理外の `.dev.vars.live` に、`GEMINI_API_KEY` とローカルHTTP呼び出し用に生成した `DEVKIT_GATEWAY_TOKEN` を設定します。キーはフロントへ渡しません。
 2. DevKitの `.env.local` に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。バックグラウンドで起動するWranglerのため、GatewayリポジトリのGit管理外の `.env.wrangler.local` に、その開発アカウント専用の `CLOUDFLARE_API_TOKEN` を設定します。本番デプロイ用Token、mTLSの秘密鍵は使いません。
 3. `AI_EXECUTION_MODE=live ./lx pm restart --ai` を実行し、`/health` が `live` を返すことを確認します。
-4. `./lx ai seed` で `devkit-ai-full@example.test` を作成します。Driveの左ナビにある「AI素材管理」を開き、一覧から既存の音声をパネルにドロップするか、「端末のファイルを選択」で追加します。スマートフォンでは全画面パネルの「既存の素材から選択」が使えます。
-5. 「端末で発話を検出」を選ぶと、ブラウザでVADを実行します。分割後、「文字起こし・要約」で端末またはWorkers AIを選び、「文字起こし・鉄道補正を実行」を押します。Whisperの原文を保存した後に補正・命名・要約を実行します。補正済み本文は文字起こし欄に表示され、Whisperの原文も開けます。組織管理の「AI監査ログ」でジョブID、解析状態、GatewayのリクエストIDを確認できます。
-6. Live起動時にGatewayが鉄道候補索引をDevKitのローカルD1に適用します。
+4. `./lx ai seed` で `devkit-ai-full@example.test` を作成します。通常のDriveで音声をアップロードするか既存の音声を選択し、選択ツールバー、右クリック、または行の三点メニューから「AIで素材を整理」を実行します。
+5. 右下の進捗から処理工程と生成先を確認します。組織で設定された処理方式で分割・文字起こし・補正を順に実行します。ブラウザ処理の途中でページを離れた場合は、Driveを再び開くと保存済みの区間から処理を続けます。各MP3のプレビューで認識原文と補正後の本文を確認できます。組織管理の「AI監査ログ」でジョブID、解析状態、GatewayのリクエストIDを確認できます。
+6. 処理方式を変更する場合は、システム管理者で「組織」の詳細を開き、「機能フラグ」と「AI素材整理の処理設定」を確認します。Live起動時にGatewayが鉄道候補索引をDevKitのローカルD1に適用します。
 
 Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。ローカルのHTTP入口で本番WAFとmTLSを再現するものではありません。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。

@@ -33,6 +33,21 @@ Organization.transaction do
     if name == "quota" && settings.has_attribute?(:cloud_audio_daily_ms)
       settings.update!(cloud_audio_daily_ms: 0, cloud_audio_monthly_ms: 0, summary_daily_requests: 0, summary_monthly_requests: 0)
     end
+    if name != "off" && AiMaterialTenantSetting.column_names.include?("processing_options")
+      # Repeated seeding preserves processing settings saved through the system admin screen.
+      profile = AiMaterialTenantSetting.find_or_initialize_by(organization: organization)
+      if profile.processing_options.empty?
+        transcription = case name
+        when "browser", "summary", "full" then "browser"
+        when "cloud", "quota" then "cloud"
+        else "none"
+        end
+        profile.update!(processing_options: AiMaterials::ProcessingOptions::DEFAULTS.merge(
+          "enabled" => true, "detection" => %w[vad full].include?(name) ? "browser_vad" : "silence",
+          "transcription" => transcription, "gemini" => %w[summary quota full].include?(name)
+        ))
+      end
+    end
     enabled = name == "off" ? [] : base | options
     flags.each do |key, flag|
       organization.organization_feature_flags.find_or_initialize_by(feature_flag: flag).update!(enabled: enabled.include?(key))
