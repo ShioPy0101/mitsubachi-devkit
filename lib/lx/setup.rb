@@ -68,7 +68,8 @@ module Lx
     end
 
     def install_node_dependencies(service, label)
-      return if service.cwd.join("node_modules").directory?
+      return if service.cwd.join("node_modules").directory? &&
+        @runner.capture("npm", "ls", "--depth=0", "--silent", chdir: service.cwd).success?
 
       announce("Installing #{label} dependencies")
       @runner.run!("npm", "install", chdir: service.cwd, output: @output)

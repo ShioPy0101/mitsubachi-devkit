@@ -29,7 +29,7 @@ cd mitsubachi-devkit
 - `runtime/{logs,pids,storage/drive_items,tmp,nginx}` の作成
 - 未作成の場合だけ `.env.local` と `config/local.yml` をテンプレートから生成
 - `bundle check` に失敗した場合だけ `bundle install`
-- `node_modules` がない場合だけ `npm install`
+- `node_modules` がないか、ブランチの依存関係と一致しない場合に `npm install`
 - 公式配布の Adminer 5.5.1 を SHA-256 検証付きで `runtime/adminer/` に配置
 - Rails の `db:prepare` による development DB の安全な作成と migration
 - ローカル Nginx 設定の生成
@@ -291,7 +291,7 @@ Liveは既存のMockを停止してから起動します。外部通信と利用
 1. [Google AI Studio](https://aistudio.google.com/apikey) で開発用Geminiキーを取得します。GatewayリポジトリのGit管理外の `.dev.vars.live` に、`GEMINI_API_KEY` とローカルHTTP呼び出し用に生成した `DEVKIT_GATEWAY_TOKEN` を設定します。キーはフロントへ渡しません。
 2. DevKitの `.env.local` に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。バックグラウンドで起動するWranglerのため、GatewayリポジトリのGit管理外の `.env.wrangler.local` に、その開発アカウント専用の `CLOUDFLARE_API_TOKEN` を設定します。本番デプロイ用Token、mTLSの秘密鍵は使いません。
 3. `AI_EXECUTION_MODE=live ./lx pm restart --ai` を実行し、`/health` が `live` を返すことを確認します。
-4. `./lx ai seed` で `devkit-ai-full@example.test` を作成し、AI素材パネルで分割が完了したら「文字起こし・要約」を開きます。方式を選んで文字起こしを実行したあと、「Geminiで要約」で要約を開始します。結果はDriveItemに関連付けて保存されます。DevKitはローカルGatewayトークンをGoワーカーに渡します。
+4. `./lx ai seed` で `devkit-ai-full@example.test` を作成し、AI素材パネルで分割が完了したら「文字起こし・要約」を開きます。方式を選んで文字起こしを実行したあと、「Geminiで要約」で要約を開始します。結果はDriveItemに関連付けて保存されます。DevKitはローカルGatewayトークンをGoワーカーに渡します。組織管理の「AI監査ログ」から音声ジョブID、解析の状態、GatewayのリクエストIDを確認できます。
 5. 鉄道解析も試す場合は、GatewayのREADMEに従いローカルD1に既存Agentの候補索引を適用し、`/v1/announcement-analyses` を使います。
 
 Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。ローカルのHTTP入口で本番WAFとmTLSを再現するものではありません。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。
