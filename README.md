@@ -292,7 +292,7 @@ Liveは既存のMockを停止してから起動します。外部通信と利用
 2. DevKitの `.env.local` に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。バックグラウンドで起動するWranglerのため、GatewayリポジトリのGit管理外の `.env.wrangler.local` に、その開発アカウント専用の `CLOUDFLARE_API_TOKEN` を設定します。本番デプロイ用Token、mTLSの秘密鍵は使いません。
 3. `AI_EXECUTION_MODE=live ./lx pm restart --ai` を実行し、`/health` が `live` を返すことを確認します。
 4. `./lx ai seed` で `devkit-ai-full@example.test` を作成します。Driveの左ナビにある「AI素材管理」を開き、一覧から既存の音声をパネルにドロップするか、「端末のファイルを選択」で追加します。スマートフォンでは全画面パネルの「既存の素材から選択」が使えます。
-5. 「端末で発話を検出」を選ぶと、ブラウザでVADを実行します。分割が完了したら「文字起こし・要約」から方式を選び、文字起こしの完了後に「Geminiで命名・要約」を実行します。仮名の素材は内容を表す名前に更新され、文字起こしと要約はDriveItemに関連付けて保存されます。組織管理の「AI監査ログ」でジョブID、解析状態、GatewayのリクエストIDを確認できます。
-6. 鉄道解析も試す場合は、GatewayのREADMEに従いローカルD1に既存Agentの候補索引を適用し、`/v1/announcement-analyses` を使います。
+5. 「端末で発話を検出」を選ぶと、ブラウザでVADを実行します。分割後、「文字起こし・要約」で端末またはWorkers AIを選び、「文字起こし・鉄道補正を実行」を押します。Whisperの原文を保存した後に補正・命名・要約を実行します。補正済み本文は文字起こし欄に表示され、Whisperの原文も開けます。組織管理の「AI監査ログ」でジョブID、解析状態、GatewayのリクエストIDを確認できます。
+6. Live起動時にGatewayが鉄道候補索引をDevKitのローカルD1に適用します。
 
 Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。ローカルのHTTP入口で本番WAFとmTLSを再現するものではありません。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。
