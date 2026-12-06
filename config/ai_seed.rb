@@ -21,7 +21,9 @@ Organization.transaction do
     email = "devkit-ai-#{name}@example.test"
     user = User.find_or_create_by!(email: email) do |record|
       record.password = SecureRandom.hex(24)
+      record.organization = organization
     end
+    user.update!(organization: organization) if user.organization_id.nil?
     membership = organization.organization_memberships.find_or_initialize_by(user: user)
     membership.update!(role: :organization_admin, status: :active)
     settings = membership.ai_material_membership_setting || membership.build_ai_material_membership_setting
