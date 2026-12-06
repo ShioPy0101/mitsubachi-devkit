@@ -100,6 +100,8 @@ module Lx
     def local_environment
       @local_env.merge(
         "GEMINI_API_KEY" => nil,
+        "DEVKIT_GATEWAY_TOKEN" => nil,
+        "MITSUBACHI_AI_GATEWAY_URL" => nil,
         "CLOUDFLARE_API_TOKEN" => nil,
         "CLOUDFLARE_API_KEY" => nil,
         "CLOUDFLARE_GLOBAL_API_KEY" => nil,
@@ -111,6 +113,27 @@ module Lx
         "MITSUBACHI_RUNTIME_ROOT" => runtime_root.to_s,
         "DATABASE_URL" => database_url
       )
+    end
+
+    def process_environment(service)
+      env = local_environment.merge(service.env)
+      return env unless ai
+
+      if service.name == "ruby_internal"
+        smtp = service("ruby").env.select { |key, _| key.start_with?("SMTP_") || key == "MAIL_FROM" }
+        return env.merge(smtp)
+      end
+      return env unless service.name == "audio_worker"
+
+      gateway_settings = service("gateway").cwd.join(".dev.vars.live")
+      token = nil
+      if gateway_settings.file?
+        gateway_settings.each_line do |line|
+          match = line.match(/\A\s*DEVKIT_GATEWAY_TOKEN\s*=\s*(.+?)\s*\z/)
+          token = unquote(match[1]) if match
+        end
+      end
+      env.merge("MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787", "DEVKIT_GATEWAY_TOKEN" => token)
     end
 
     def ensure_safe!

@@ -56,7 +56,7 @@ module Lx
       check_port!(service)
       pid = @backend.spawn(
         command: service.command,
-        env: @config.local_environment.merge(service.env),
+        env: @config.process_environment(service),
         cwd: service.cwd,
         log_path: service.log_path
       )

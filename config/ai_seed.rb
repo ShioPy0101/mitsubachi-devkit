@@ -7,9 +7,11 @@ features = {
   "off" => [],
   "audio" => %w[ai_material_management audio_material_management audio_material_upload audio_auto_split],
   "vad" => %w[audio_browser_vad],
-  "browser" => %w[audio_browser_transcription],
+  "browser" => %w[audio_transcription audio_browser_transcription],
   "cloud" => %w[audio_transcription audio_cloud_transcription],
-  "summary" => %w[audio_ai_summary]
+  "summary" => %w[audio_transcription audio_browser_transcription audio_ai_summary],
+  "quota" => %w[audio_transcription audio_cloud_transcription audio_ai_summary],
+  "full" => %w[audio_browser_vad audio_transcription audio_browser_transcription audio_cloud_transcription audio_ai_summary]
 }
 keys = features.values.flatten.uniq
 base = features.fetch("audio")
@@ -28,6 +30,9 @@ Organization.transaction do
     membership.update!(role: :organization_admin, status: :active)
     settings = membership.ai_material_membership_setting || membership.build_ai_material_membership_setting
     settings.update!(enabled: name != "off", can_upload: name != "off", can_split: name != "off", can_analyze: name != "off")
+    if name == "quota" && settings.has_attribute?(:cloud_audio_daily_ms)
+      settings.update!(cloud_audio_daily_ms: 0, cloud_audio_monthly_ms: 0, summary_daily_requests: 0, summary_monthly_requests: 0)
+    end
     enabled = name == "off" ? [] : base | options
     flags.each do |key, flag|
       organization.organization_feature_flags.find_or_initialize_by(feature_flag: flag).update!(enabled: enabled.include?(key))

@@ -240,9 +240,9 @@ bin/check
 
 | リポジトリ | ブランチ |
 | --- | --- |
-| mitsubachi-ruby | `feat/audio-browser-vad`（音声素材管理とFeature Flagの子ブランチ） |
-| mitsubachi-front | `feat/audio-browser-vad`（音声素材管理とFeature Flagの子ブランチ） |
-| mitsubachi-go | `feat/audio-browser-vad`（`feat/audio-processing` の子ブランチ） |
+| mitsubachi-ruby | `feat/drive-audio-analysis`（ブラウザVADの後続） |
+| mitsubachi-front | `feat/drive-audio-analysis`（ブラウザVADの後続） |
+| mitsubachi-go | `feat/drive-audio-analysis`（ブラウザVADの後続） |
 | mitsubachi-ai-gateway | `feat/local-ai-development`（鉄道解析を含む `feat/audio-inference` の子ブランチ） |
 
 兄弟配置以外では `.env.local` で `MITSUBACHI_GO_ROOT`、`MITSUBACHI_GATEWAY_ROOT` を指定します。既存の三つのリポジトリのパス指定も使えます。各サービスの対応ブランチを取得した後に実行します。
@@ -257,7 +257,7 @@ bin/check
 ./lx pm stop --ai
 ```
 
-`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織でDrawer、ローカル・Drive素材の追加、VAD、MP3生成とDriveItem登録を確認できます。音声認識ジョブ、要約ジョブ、ユーザー・組織別使用量の画面を検証するには対応するアプリ側の実装が必要です。
+`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織でDrawer、ローカル・Drive素材の追加、VAD、MP3生成とDriveItem登録を確認できます。`devkit-ai-full@example.test` でブラウザ文字起こし・Workers AI・Gemini要約を選べます。`devkit-ai-quota@example.test` ではクラウド解析が利用上限で拒否され、分割は実行できます。
 
 システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
 `devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
@@ -290,7 +290,8 @@ Liveは既存のMockを停止してから起動します。外部通信と利用
 
 1. [Google AI Studio](https://aistudio.google.com/apikey) で開発用Geminiキーを取得します。GatewayリポジトリのGit管理外の `.dev.vars.live` に、`GEMINI_API_KEY` とローカルHTTP呼び出し用に生成した `DEVKIT_GATEWAY_TOKEN` を設定します。キーはフロントへ渡しません。
 2. DevKitの `.env.local` に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。バックグラウンドで起動するWranglerのため、GatewayリポジトリのGit管理外の `.env.wrangler.local` に、その開発アカウント専用の `CLOUDFLARE_API_TOKEN` を設定します。本番デプロイ用Token、mTLSの秘密鍵は使いません。
-3. `AI_EXECUTION_MODE=live ./lx pm start --ai` を実行し、`/health` が `live` を返すことを確認します。Liveの推論リクエストには、ローカルのHTTPクライアント側で `Authorization: Bearer <DEVKIT_GATEWAY_TOKEN>` を設定します。`POST /v1/transcriptions` に短いMP3、`POST /v1/summaries` に短い検証用テキストを送り、それぞれの接続を確認します。
-4. 鉄道解析も試す場合は、GatewayのREADMEに従いローカルD1に既存Agentの候補索引を適用し、`/v1/announcement-analyses` を使います。
+3. `AI_EXECUTION_MODE=live ./lx pm restart --ai` を実行し、`/health` が `live` を返すことを確認します。
+4. `./lx ai seed` で `devkit-ai-full@example.test` を作成し、AI素材パネルで分割が完了したら「文字起こし・要約」を開きます。方式を選んで文字起こしを実行したあと、「Geminiで要約」で要約を開始します。結果はDriveItemに関連付けて保存されます。DevKitはローカルGatewayトークンをGoワーカーに渡します。
+5. 鉄道解析も試す場合は、GatewayのREADMEに従いローカルD1に既存Agentの候補索引を適用し、`/v1/announcement-analyses` を使います。
 
 Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。ローカルのHTTP入口で本番WAFとmTLSを再現するものではありません。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。
