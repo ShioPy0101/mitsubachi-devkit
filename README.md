@@ -261,7 +261,7 @@ bin/check
 ./lx pm stop --ai
 ```
 
-`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織では通常のDriveへアップロードした音声を選択し、「AIで素材を整理」を実行します。`devkit-ai-full@example.test` の初期設定はブラウザVAD・ブラウザ文字起こし・Gemini補正です。Workers AI文字起こしは `devkit-ai-cloud@example.test` で検証できます。`devkit-ai-quota@example.test` ではクラウド解析が利用上限で拒否され、分割は実行できます。
+`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織では通常のDriveへアップロードした音声を選択し、「AIで素材を整理」を実行します。`devkit-ai-full@example.test` の初期設定はブラウザVAD・ブラウザ文字起こし・Gemini補正です。Workers AI文字起こしは `devkit-ai-cloud@example.test` で検証できます。`devkit-ai-quota@example.test` では組織の利用上限でクラウド解析が拒否され、分割は実行できます。
 
 システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
 `devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
