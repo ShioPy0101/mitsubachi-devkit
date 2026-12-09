@@ -16,7 +16,6 @@ module Lx
 
       JSON.parse(pathname.read)
     rescue JSON::ParserError
-      delete(path)
       nil
     end
 
@@ -82,8 +81,7 @@ module Lx
 
       pid = Integer(record["pid"], exception: false)
       unless owned_process?(pid, record)
-        @store.delete(service.pid_path)
-        return Status.new(service.name, :stale, nil, "removed stale PID")
+        return Status.new(service.name, :stale, nil, "could not verify PID; kept the record")
       end
 
       @backend.signal(pid, "TERM")
@@ -117,8 +115,7 @@ module Lx
 
       pid = Integer(record["pid"], exception: false)
       unless owned_process?(pid, record)
-        @store.delete(service.pid_path)
-        return Status.new(service.name, :stale, nil, "removed stale PID")
+        return Status.new(service.name, :stale, nil, "could not verify PID; kept the record")
       end
 
       if service.healthcheck && !@health_probe.healthy?(service.healthcheck)
