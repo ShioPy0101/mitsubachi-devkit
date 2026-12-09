@@ -102,6 +102,7 @@ module Lx
         "GEMINI_API_KEY" => nil,
         "DEVKIT_GATEWAY_TOKEN" => nil,
         "MITSUBACHI_AI_GATEWAY_URL" => nil,
+        "MITSUBACHI_AI_DATABASE_URL" => nil,
         "CLOUDFLARE_API_TOKEN" => nil,
         "CLOUDFLARE_API_KEY" => nil,
         "CLOUDFLARE_GLOBAL_API_KEY" => nil,
@@ -133,7 +134,8 @@ module Lx
           token = unquote(match[1]) if match
         end
       end
-      env.merge("MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787", "DEVKIT_GATEWAY_TOKEN" => token)
+      env.merge("MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787", "DEVKIT_GATEWAY_TOKEN" => token,
+                "MITSUBACHI_AI_DATABASE_URL" => database_url)
     end
 
     def ensure_safe!
