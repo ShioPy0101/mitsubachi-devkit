@@ -9,6 +9,8 @@ events {
 
 http {
     default_type application/octet-stream;
+    # 非特権で起動する DevKit でも大きなプロキシ応答を一時保存できるようにする。
+    proxy_temp_path <%= runtime_root %>/nginx/proxy_temp;
     access_log <%= runtime_root %>/logs/nginx-access.log;
 
     sendfile on;

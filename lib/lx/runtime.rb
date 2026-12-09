@@ -14,6 +14,9 @@ module Lx
 
     def prepare_directories!
       DIRECTORIES.each { |relative| @config.runtime_root.join(relative).mkpath }
+      proxy_temp = @config.runtime_root.join("nginx/proxy_temp")
+      FileUtils.mkdir_p(proxy_temp, mode: 0o700)
+      proxy_temp.chmod(0o700)
       if @config.ai
         private_directory = @config.runtime_root.join("ai")
         FileUtils.mkdir_p(private_directory, mode: 0o700)

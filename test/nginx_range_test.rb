@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "digest"
 require "fileutils"
 require "net/http"
 require "socket"
@@ -10,6 +11,8 @@ require "lx/config"
 require "lx/runtime"
 
 class NginxRangeTest < Minitest::Test
+  BULK_DOWNLOAD_BODY = ("PK\x03\x04".b * 2_000_000).freeze
+
   def setup
     skip "nginx is not installed" unless system("nginx", "-v", out: File::NULL, err: File::NULL)
 
@@ -75,6 +78,16 @@ class NginxRangeTest < Minitest::Test
     assert_equal "404", response.code
   end
 
+  def test_一括ダウンロードは宣言した長さの本文を最後まで配信する
+    request = Net::HTTP::Post.new("/api/v1/organizations/1/drive_items/bulk_download")
+    response = Net::HTTP.start("127.0.0.1", @nginx_port) { |http| http.request(request) }
+
+    assert_equal "200", response.code
+    assert_equal BULK_DOWNLOAD_BODY.bytesize.to_s, response["Content-Length"]
+    assert_equal BULK_DOWNLOAD_BODY.bytesize, response.body.bytesize
+    assert_equal Digest::SHA256.hexdigest(BULK_DOWNLOAD_BODY), Digest::SHA256.hexdigest(response.body)
+  end
+
   private
 
   def request_media(origin:, range: nil)
@@ -105,10 +118,19 @@ class NginxRangeTest < Minitest::Test
     @upstream_thread = Thread.new do
       loop do
         socket = @upstream.accept
+        request_line = socket.gets
         headers = []
         while (line = socket.gets) && line != "\r\n"
           headers << line
         end
+        if request_line&.start_with?("POST /api/v1/organizations/1/drive_items/bulk_download ")
+          socket.write("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\n" \
+                       "Content-Length: #{BULK_DOWNLOAD_BODY.bytesize}\r\nConnection: close\r\n\r\n")
+          socket.write(BULK_DOWNLOAD_BODY)
+          socket.close
+          next
+        end
+
         origin = headers.find { |header| header.match?(/\AOrigin:/i) }&.split(":", 2)&.last&.strip
         cors_headers = []
         if %w[http://127.0.0.1:3000 http://localhost:3000].include?(origin)
