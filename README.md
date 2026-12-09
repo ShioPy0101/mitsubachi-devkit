@@ -176,7 +176,7 @@ devkit 管理外のプロセスは自動停止しません。所有者を確認�
 
 ### stale PID
 
-`lx pm status` または `lx pm start` は PID の存在だけでなく実プロセスと開始情報を確認し、stale な `runtime/pids/*.json` を自動削除します。繰り返し stale になる場合は `runtime/logs/<service>.log` を確認してください。
+`lx pm status` は PID とプロセスの開始情報を確認できない場合に `stale` を表示します。その場合、`status` と `stop` は PID 記録を保持します。起動に成功すると新しい記録に置き換わります。コンテナやサンドボックスからはホスト側のプロセスが見えない場合があるため、DevKit を起動したシェルで状態を確認してください。
 
 ### nginx config error
 

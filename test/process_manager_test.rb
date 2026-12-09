@@ -99,7 +99,7 @@ class ProcessManagerTest < Minitest::Test
     assert_equal 1, @backend.spawns.length
   end
 
-  def test_stale_pidを除去して起動する
+  def test_stale_pidを新しいプロセスの記録で置き換えて起動する
     first = @manager.start("ruby")
     @backend.make_stale(first.pid)
 
@@ -108,6 +108,7 @@ class ProcessManagerTest < Minitest::Test
     assert_equal :running, restarted.state
     refute_equal first.pid, restarted.pid
     assert_equal 2, @backend.spawns.length
+    assert_equal restarted.pid, JSON.parse(@config.service("ruby").pid_path.read).fetch("pid")
   end
 
   def test_stopは記録したプロセスだけへSIGTERMを送る
@@ -138,6 +139,21 @@ class ProcessManagerTest < Minitest::Test
 
     assert_equal original_count * 2, @backend.spawns.length
     assert results.all? { |status| status.state == :running }
+  end
+
+  def test_プロセスを確認できない場合は管理記録を保持する
+    started = @manager.start("mailpit")
+    pid_path = @config.service("mailpit").pid_path
+    saved = pid_path.read
+    @backend.make_stale(started.pid)
+    @port_probe.open = true
+
+    assert_equal :stale, @manager.status("mailpit").state
+    assert_equal :stale, @manager.stop("mailpit").state
+    assert_raises(Lx::CommandError) { @manager.start("mailpit") }
+    assert_equal saved, pid_path.read
+    assert_empty @backend.signals
+    assert_equal 1, @backend.spawns.length
   end
 
   def test_statusは停止中を返す
