@@ -29,7 +29,7 @@ cd mitsubachi-devkit
 - `runtime/{logs,pids,storage/drive_items,tmp,nginx}` の作成
 - 未作成の場合だけ `.env.local` と `config/local.yml` をテンプレートから生成
 - `bundle check` に失敗した場合だけ `bundle install`
-- `node_modules` がない場合だけ `npm install`
+- `node_modules` がないか、ブランチの依存関係と一致しない場合に `npm install`
 - 公式配布の Adminer 5.5.1 を SHA-256 検証付きで `runtime/adminer/` に配置
 - Rails の `db:prepare` による development DB の安全な作成と migration
 - ローカル Nginx 設定の生成
@@ -170,6 +170,10 @@ lsof -nP -iTCP:8025 -sTCP:LISTEN
 
 devkit 管理外のプロセスは自動停止しません。所有者を確認して手動停止するか、`config/local.yml` でポートを変更してください。
 
+### `registry.sock` が使用中
+
+`./lx pm stop --ai` の後も古い内部Rubyが残っている場合は、Linuxで `sudo ss -lxnp | rg 'registry\.sock'` を実行して使用中のPIDを確認します。`ps -fp PID` で以前のDevKitのPumaと確認して停止し、AI開発環境を起動し直してください。
+
 ### stale PID
 
 `lx pm status` または `lx pm start` は PID の存在だけでなく実プロセスと開始情報を確認し、stale な `runtime/pids/*.json` を自動削除します。繰り返し stale になる場合は `runtime/logs/<service>.log` を確認してください。
@@ -231,3 +235,68 @@ bin/check
 ```
 
 主なテスト対象は config parser、兄弟リポジトリ検出、production 拒否、setup、doctor、missing command、起動冪等性、stale PID、stop/restart/status、PID 再利用、port conflict、Nginx Range 配信です。
+
+## AI素材管理の開発
+
+`--ai` を指定すると、既存サービスに加え、Ruby内部API、Go音声ワーカー、ローカルのGatewayを起動します。Rubyの内部APIはDevKitが作る所有者専用ディレクトリ内のUnixソケットを使います。Nginxの外部ルートは追加しません。Goの分割処理は既存のFFmpegとFFprobeを使います。
+
+使用するブランチ
+
+| リポジトリ | ブランチ |
+| --- | --- |
+| mitsubachi-ruby | `feat/drive-audio-analysis`（ブラウザVADの後続） |
+| mitsubachi-front | `feat/drive-audio-analysis`（ブラウザVADの後続） |
+| mitsubachi-go | `feat/drive-audio-analysis`（ブラウザVADの後続） |
+| mitsubachi-ai-gateway | `feat/local-ai-development`（鉄道解析を含む `feat/audio-inference` の子ブランチ） |
+
+兄弟配置以外では `.env.local` で `MITSUBACHI_GO_ROOT`、`MITSUBACHI_GATEWAY_ROOT` を指定します。既存の三つのリポジトリのパス指定も使えます。各サービスの対応ブランチを取得した後に実行します。
+
+```bash
+./lx doctor --ai
+./lx setup --ai
+./lx pm start --ai
+./lx pm status --ai
+./lx ai seed
+./lx pm logs gateway --ai
+./lx pm stop --ai
+```
+
+`lx ai seed` はRailsの既存モデルを使って、AI無効、音声素材管理、VAD、ブラウザ認識、クラウド認識、要約の組織と所属ユーザーをdevelopment DBに作成します。表示された `@example.test` のアドレスでログインし、Magic LinkをMailpitで開きます。各検証組織では通常のDriveへアップロードした音声を選択し、「AIで素材を整理」を実行します。`devkit-ai-full@example.test` の初期設定はブラウザVAD・ブラウザ文字起こし・Gemini補正です。Workers AI文字起こしは `devkit-ai-cloud@example.test` で検証できます。`devkit-ai-quota@example.test` では組織の利用上限でクラウド解析が拒否され、分割は実行できます。
+
+システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
+`devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
+`./lx ai accounts` を実行すると、作成済みのDevKit用アカウントのメールアドレス、全体ロール、
+主所属組織、組織内ロールと状態を確認できます。
+
+### ローカルPostgreSQLをDevKitで管理する場合
+
+既定は従来どおり起動済みのPostgreSQLを利用します。DevKitに起動・停止を委ねる場合は、既存のDevKitプロセスを停止し、`config/local.yml` に以下を追加します。
+
+```yaml
+database:
+  managed: true
+```
+
+`initdb` と `postgres` をPATHに通し、通常のOSユーザーで実行します。DevKitは自分の `runtime/postgres` に専用データディレクトリとUnixソケットを作成します。TCPは待ち受けません。通常の `setup` または `pm start` でDBを準備し、`pm stop` でDevKit管理のインスタンスを停止します。既存DBからのデータ移行は別作業です。
+
+### MockとLive
+
+既定のMockはキー不要で、Workers AIとGeminiへリクエストを送らず、Gatewayがサンプルの文字起こしと要約を返します。ローカルGatewayは `http://127.0.0.1:8787` です。
+
+```bash
+curl --fail http://127.0.0.1:8787/health
+curl --fail -H 'Content-Type: application/json' \
+  --data '{"transcription":"まもなく、1番線に東京行きの電車がまいります。"}' \
+  http://127.0.0.1:8787/v1/summaries
+```
+
+Liveは既存のMockを停止してから起動します。外部通信と利用料金が発生するため、利用が承認された開発アカウントを使用します。
+
+1. [Google AI Studio](https://aistudio.google.com/apikey) で開発用Geminiキーを取得します。GatewayリポジトリのGit管理外の `.dev.vars.live` に、`GEMINI_API_KEY` とローカルHTTP呼び出し用に生成した `DEVKIT_GATEWAY_TOKEN` を設定します。キーはフロントへ渡しません。
+2. DevKitの `.env.local` に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。バックグラウンドで起動するWranglerのため、GatewayリポジトリのGit管理外の `.env.wrangler.local` に、その開発アカウント専用の `CLOUDFLARE_API_TOKEN` を設定します。本番デプロイ用Token、mTLSの秘密鍵は使いません。
+3. `AI_EXECUTION_MODE=live ./lx pm restart --ai` を実行し、`/health` が `live` を返すことを確認します。
+4. `./lx ai seed` で `devkit-ai-full@example.test` を作成します。通常のDriveで音声をアップロードするか既存の音声を選択し、選択ツールバー、右クリック、または行の三点メニューから「AIで素材を整理」を実行します。 左ナビの「AI素材アップロード」からは新しい音声を選び、アップロード後に自動で整理できます。
+5. アップロード進捗と同じ位置で処理工程を確認し、生成先を開きます。組織で設定された処理方式で分割・文字起こし・補正を順に実行します。ブラウザ処理の途中でページを離れた場合は、Driveを再び開くと保存済みの区間から処理を続けます。各MP3のプレビューで補正後の文字起こしと概要を確認できます。組織管理の「AI監査ログ」でジョブID、解析状態、GatewayのリクエストIDを確認できます。
+6. 処理方式を変更する場合は、システム管理者で「組織」の詳細を開き、「AI素材整理の処理設定」を確認します。同じ画面で通常アップロードを音声のみに制限できます。Live起動時にGatewayが鉄道候補索引をDevKitのローカルD1に適用します。
+
+Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。ローカルのHTTP入口で本番WAFとmTLSを再現するものではありません。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。

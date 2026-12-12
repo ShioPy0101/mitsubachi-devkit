@@ -92,6 +92,12 @@ module Lx
   end
 
   class PortProbe
+    def unix_open?(path)
+      Addrinfo.unix(path).connect(timeout: 0.2) { true }
+    rescue Errno::ENOENT, Errno::ECONNREFUSED
+      false
+    end
+
     def open?(host, port)
       Socket.tcp(host, port, connect_timeout: 0.2) { true }
     rescue SystemCallError, IOError
