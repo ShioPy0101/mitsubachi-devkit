@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "uri"
+require "fileutils"
 
 require "lx"
 require "lx/system"
@@ -20,8 +21,30 @@ module Lx
       @runner.capture("psql", @config.database_url, "-Atqc", "SELECT 1").success?
     end
 
+    def start_managed!(manager:, output: $stdout)
+      return unless @config.managed_postgres?
+
+      socket = @config.postgres_socket
+      FileUtils.mkdir_p(socket, mode: 0o700)
+      socket.chmod(0o700)
+      data = @config.runtime_root.join("postgres/data")
+      unless data.join("PG_VERSION").file?
+        @runner.run!("initdb", "-D", data.to_s, "--auth-local=peer", "--auth-host=reject", output:)
+      end
+      status = manager.start("postgres")
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @config.health_timeout
+      until server_reachable?
+        if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline || manager.status("postgres").state != :running
+          manager.stop("postgres") if status.detail == "started"
+          raise CommandError, "DevKit PostgreSQL did not start; see runtime/logs/postgres.log"
+        end
+        sleep(0.2)
+      end
+      status
+    end
+
     def prepare!(output: $stdout)
-      raise CommandError, "PostgreSQL is not reachable at #{admin_url}" unless server_reachable?
+      raise CommandError, "Local PostgreSQL is not reachable" unless server_reachable?
 
       ruby = @config.service("ruby")
       @runner.run!(
