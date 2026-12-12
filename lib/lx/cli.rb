@@ -179,7 +179,7 @@ module Lx
           setup              Initialize local files, dependencies, and database
           doctor             Diagnose the development environment without changing it
           pm <command>       Start, stop, restart, inspect, or view service logs
-          ai seed            Create local AI feature flag scenarios
+          ai seed            Create local AI processing settings scenarios
           ai system-admin    Create the local system administrator
           ai accounts        List local AI development accounts
       HELP
