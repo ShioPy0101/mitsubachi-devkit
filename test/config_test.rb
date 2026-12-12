@@ -99,6 +99,31 @@ class ConfigTest < Minitest::Test
     assert_raises(Lx::SafetyError) { config.ensure_safe! }
   end
 
+  def test_aiサービスは明示した場合だけ追加する
+    default = Lx::Config.new(root: @root, env: {})
+    refute_includes default.managed_service_names, "gateway"
+
+    ai = Lx::Config.new(root: @root, ai: true, env: {"GEMINI_API_KEY" => "private"})
+    assert_equal %w[ruby_internal gateway audio_worker], ai.managed_service_names.last(3)
+    assert_equal @tmp.join("mitsubachi-go"), ai.service("audio_worker").cwd
+    assert_nil ai.local_environment.fetch("GEMINI_API_KEY")
+    assert ai.ensure_safe!
+  end
+
+  def test_管理対象postgresはprivateソケットに限定する
+    write_override("database" => {"managed" => true})
+    config = Lx::Config.new(root: @root, env: {})
+    assert_equal "postgres", config.managed_service_names.first
+    assert_equal config.postgres_socket.to_s, URI.decode_www_form(URI(config.database_url).query).to_h.fetch("host")
+    assert_includes config.service("postgres").command, "listen_addresses="
+    assert config.ensure_safe!
+  end
+
+  def test_DBのqueryから外部hostを指定できない
+    write_override("database" => {"url" => "postgresql:///mitsubachi_ruby_development?host=example.test"})
+    assert_raises(Lx::SafetyError) { Lx::Config.new(root: @root, env: {}).ensure_safe! }
+  end
+
   private
 
   def write_override(value)
