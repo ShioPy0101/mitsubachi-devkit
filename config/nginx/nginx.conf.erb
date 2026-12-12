@@ -49,11 +49,6 @@ http {
             alias <%= storage_root %>/drive_items/;
             sendfile on;
             tcp_nopush on;
-            # 内部転送で消える CORS ヘッダーを、Rails が許可した値で復元する。
-            add_header Access-Control-Allow-Origin $upstream_http_access_control_allow_origin always;
-            add_header Access-Control-Allow-Credentials $upstream_http_access_control_allow_credentials always;
-            add_header Access-Control-Expose-Headers $upstream_http_access_control_expose_headers always;
-            add_header Vary Origin always;
             add_header Accept-Ranges bytes always;
             add_header X-Content-Type-Options nosniff always;
         }
