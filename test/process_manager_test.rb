@@ -54,10 +54,14 @@ class ProcessManagerTest < Minitest::Test
   end
 
   class FakePortProbe
-    attr_accessor :open
+    attr_accessor :open, :unix_open
 
     def initialize(open: false)
       @open = open
+    end
+
+    def unix_open?(_path)
+      unix_open
     end
 
     def open?(_host, _port)
@@ -157,6 +161,16 @@ class ProcessManagerTest < Minitest::Test
     error = assert_raises(Lx::CommandError) { @manager.start("ruby") }
 
     assert_match(/Port 3001 is already in use/, error.message)
+    assert_empty @backend.spawns
+  end
+
+  def test_管理外の内部RubyがUnixソケットを使用中なら起動を拒否する
+    @config = Lx::Config.new(root: @root, ai: true, env: {})
+    @port_probe.unix_open = true
+    @manager = build_manager
+
+    error = assert_raises(Lx::CommandError) { @manager.start("ruby_internal") }
+    assert_match(/Unix socket .*registry\.sock is already in use/, error.message)
     assert_empty @backend.spawns
   end
 

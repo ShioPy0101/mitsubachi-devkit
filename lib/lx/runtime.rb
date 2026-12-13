@@ -14,6 +14,11 @@ module Lx
 
     def prepare_directories!
       DIRECTORIES.each { |relative| @config.runtime_root.join(relative).mkpath }
+      if @config.ai
+        private_directory = @config.runtime_root.join("ai")
+        FileUtils.mkdir_p(private_directory, mode: 0o700)
+        private_directory.chmod(0o700)
+      end
     end
 
     def generate_local_files!

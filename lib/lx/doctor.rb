@@ -38,7 +38,7 @@ module Lx
     end
 
     def checks
-      command_checks + repository_checks + database_checks + [storage_check]
+      command_checks + repository_checks + database_checks + [storage_check] + ai_checks
     end
 
     def healthy?
@@ -46,6 +46,29 @@ module Lx
     end
 
     private
+
+    def ai_checks
+      return [] unless @config.ai
+
+      commands = %w[go ffprobe].map do |command|
+        ok = @runner.available?(command)
+        Check.new(command, ok, ok ? "available" : "not found", "Install #{command} manually.")
+      end
+      profiles = {"ruby_internal" => "config/ai_internal.ru", "audio_worker" => "go.mod", "gateway" => "wrangler.dev.jsonc"}
+      if @runner.available?("ffmpeg")
+        encoders = @runner.capture("ffmpeg", "-hide_banner", "-encoders")
+        filters = @runner.capture("ffmpeg", "-hide_banner", "-filters")
+        [["libmp3lame", encoders], ["silencedetect", filters]].each do |name, result|
+          ok = result.success? && result.stdout.split.include?(name)
+          commands << Check.new(name, ok, ok ? "available" : "not found", "Use the existing FFmpeg build with #{name}.")
+        end
+      end
+      commands + profiles.map do |service, marker|
+        path = @config.service(service).cwd
+        ok = path.join(marker).file?
+        Check.new(service, ok, path.to_s, "Check out the AI development branch.")
+      end
+    end
 
     def command_checks
       COMMANDS.map do |label, command|
