@@ -18,6 +18,18 @@ http {
     client_body_timeout 3600s;
     send_timeout 3600s;
 
+    # X-Accel-Redirect 後は静的な配信応答になるため、DevKit の画面に限って CORS を付け直す。
+    map $http_origin $devkit_media_origin {
+        default "";
+        "http://127.0.0.1:<%= front_port %>" $http_origin;
+        "http://localhost:<%= front_port %>" $http_origin;
+    }
+
+    map $devkit_media_origin $devkit_media_credentials {
+        default true;
+        "" "";
+    }
+
     server {
         listen 127.0.0.1:<%= nginx_port %>;
         server_name localhost 127.0.0.1;
@@ -50,15 +62,21 @@ http {
             sendfile on;
             tcp_nopush on;
             add_header Accept-Ranges bytes always;
+            add_header Access-Control-Allow-Origin $devkit_media_origin always;
+            add_header Access-Control-Allow-Credentials $devkit_media_credentials always;
+            add_header Vary Origin always;
             add_header X-Content-Type-Options nosniff always;
         }
-        
+
         # HTTPS 有効化前も Preview cache は外部 URL から直接公開しない。
         location /internal/previews/ {
             internal;
             alias <%= storage_root %>/previews/;
             sendfile on;
             tcp_nopush on;
+            add_header Access-Control-Allow-Origin $devkit_media_origin always;
+            add_header Access-Control-Allow-Credentials $devkit_media_credentials always;
+            add_header Vary Origin always;
             add_header X-Content-Type-Options nosniff always;
         }
 

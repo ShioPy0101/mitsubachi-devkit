@@ -51,6 +51,31 @@ class NginxRangeTest < Minitest::Test
     assert_equal "bytes", response["Accept-Ranges"]
   end
 
+  def test_フロントのoriginには内部配信でも資格情報付きCORSを返す
+    front_port = @config.service("front").port
+    ["http://127.0.0.1:#{front_port}", "http://localhost:#{front_port}"].each do |origin|
+      request = Net::HTTP::Get.new("/api/stream")
+      request["Origin"] = origin
+      response = Net::HTTP.start("127.0.0.1", @nginx_port) { |http| http.request(request) }
+
+      assert_equal "200", response.code
+      assert_equal "0123456789", response.body
+      assert_equal [origin], response.get_fields("Access-Control-Allow-Origin")
+      assert_equal "true", response["Access-Control-Allow-Credentials"]
+      assert_includes response["Vary"].split(","), "Origin"
+    end
+  end
+
+  def test_フロント以外のoriginには内部配信のCORSを許可しない
+    request = Net::HTTP::Get.new("/api/stream")
+    request["Origin"] = "https://unrelated.example.test"
+    response = Net::HTTP.start("127.0.0.1", @nginx_port) { |http| http.request(request) }
+
+    assert_equal "200", response.code
+    assert_nil response["Access-Control-Allow-Origin"]
+    assert_nil response["Access-Control-Allow-Credentials"]
+  end
+
   def test_internal_storageへ直接アクセスできない
     response = Net::HTTP.get_response(URI("http://127.0.0.1:#{@nginx_port}/internal/storage/drive_items/range.txt"))
 
