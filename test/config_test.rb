@@ -110,6 +110,24 @@ class ConfigTest < Minitest::Test
     assert ai.ensure_safe!
   end
 
+  def test_AIワーカーは本番トークンを引き継がずLiveで開発トークンだけを使う
+    @root.join(".env.local").write("MITSUBACHI_AI_GATEWAY_TOKEN=fixture-from-file\n")
+    config = Lx::Config.new(root: @root, ai: true, env: {"MITSUBACHI_AI_GATEWAY_TOKEN" => "fixture-from-shell"})
+    worker = config.service("audio_worker")
+    gateway = config.service("gateway")
+    mock = config.process_environment(worker)
+    assert_nil mock.fetch("MITSUBACHI_AI_GATEWAY_TOKEN")
+    assert_nil mock.fetch("DEVKIT_GATEWAY_TOKEN")
+    assert_equal "http://127.0.0.1:8787", mock.fetch("MITSUBACHI_AI_GATEWAY_URL")
+
+    gateway.cwd.mkpath
+    gateway.cwd.join(".dev.vars.live").write("DEVKIT_GATEWAY_TOKEN=devkit-fixture\n")
+    live = config.process_environment(worker)
+    assert_nil live.fetch("MITSUBACHI_AI_GATEWAY_TOKEN")
+    assert_equal "devkit-fixture", live.fetch("DEVKIT_GATEWAY_TOKEN")
+    assert_nil config.process_environment(gateway).fetch("MITSUBACHI_AI_GATEWAY_TOKEN")
+  end
+
   def test_管理対象postgresはprivateソケットに限定する
     write_override("database" => {"managed" => true})
     config = Lx::Config.new(root: @root, env: {})

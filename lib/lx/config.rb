@@ -102,6 +102,7 @@ module Lx
       @local_env.merge(POSTGRES_TARGET_ENV).merge(
         "GEMINI_API_KEY" => nil,
         "DEVKIT_GATEWAY_TOKEN" => nil,
+        "MITSUBACHI_AI_GATEWAY_TOKEN" => nil,
         "MITSUBACHI_AI_GATEWAY_URL" => nil,
         "MITSUBACHI_AI_DATABASE_URL" => nil,
         "CLOUDFLARE_API_TOKEN" => nil,
