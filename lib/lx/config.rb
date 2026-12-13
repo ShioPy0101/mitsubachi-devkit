@@ -9,6 +9,7 @@ require "lx"
 module Lx
   class Config
     REPOSITORY_KEYS = %w[ruby front infra].freeze
+    POSTGRES_TARGET_ENV = %w[PGHOST PGHOSTADDR PGPORT PGDATABASE PGSERVICE PGSERVICEFILE].to_h { |key| [key, nil] }.freeze
     PRODUCTION_HOST_PATTERNS = [/(^|\.)shiosalt\.com\z/i, /production/i, /prod[.-]/i].freeze
 
     attr_reader :root, :data, :local_env, :ai
@@ -98,7 +99,7 @@ module Lx
     end
 
     def local_environment
-      @local_env.merge(
+      @local_env.merge(POSTGRES_TARGET_ENV).merge(
         "GEMINI_API_KEY" => nil,
         "DEVKIT_GATEWAY_TOKEN" => nil,
         "MITSUBACHI_AI_GATEWAY_URL" => nil,
@@ -117,7 +118,7 @@ module Lx
     end
 
     def process_environment(service)
-      env = local_environment.merge(service.env)
+      env = local_environment.merge(service.env).merge(POSTGRES_TARGET_ENV)
       env["MITSUBACHI_AI_DATABASE_URL"] = nil
       return env unless ai
 
@@ -137,7 +138,6 @@ module Lx
       end
       # pgx can otherwise fill in a missing URL host from libpq environment settings.
       check_database!(database_url)
-      %w[PGHOST PGHOSTADDR PGPORT PGDATABASE PGSERVICE PGSERVICEFILE].each { |key| env[key] = nil }
       env.merge("MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787",
                 "DEVKIT_GATEWAY_TOKEN" => token, "MITSUBACHI_AI_DATABASE_URL" => database_url)
     end
