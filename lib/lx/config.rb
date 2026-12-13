@@ -133,7 +133,14 @@ module Lx
           token = unquote(match[1]) if match
         end
       end
-      env.merge("MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787", "DEVKIT_GATEWAY_TOKEN" => token)
+      # Go はこの URL があるときだけ、全体補正・ブラウザー実行のスキーマを準備する。
+      ruby_database_url = self.service("ruby").env.fetch("DATABASE_URL", database_url)
+      check_database!(ruby_database_url)
+      env.merge(
+        "MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787",
+        "MITSUBACHI_AI_DATABASE_URL" => ruby_database_url,
+        "DEVKIT_GATEWAY_TOKEN" => token
+      )
     end
 
     def ensure_safe!

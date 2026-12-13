@@ -110,6 +110,25 @@ class ConfigTest < Minitest::Test
     assert ai.ensure_safe!
   end
 
+  def test_音声ワーカーはRailsと同じ開発DBでスキーマを準備する
+    write_override("database" => {"managed" => true})
+    @root.join(".env.local").write("MITSUBACHI_AI_DATABASE_URL=postgresql://example.test/mitsubachi_production\n")
+    config = Lx::Config.new(root: @root, ai: true, env: {})
+
+    ruby_url = config.process_environment(config.service("ruby")).fetch("DATABASE_URL")
+    worker_url = config.process_environment(config.service("audio_worker")).fetch("MITSUBACHI_AI_DATABASE_URL")
+    assert_equal config.database_url, ruby_url
+    assert_equal ruby_url, worker_url
+  end
+
+  def test_音声ワーカーはRailsで指定したローカルDBのポートを引き継ぐ
+    url = "postgresql://127.0.0.1:55432/mitsubachi_ruby_development"
+    write_override("services" => {"ruby" => {"env" => {"DATABASE_URL" => url}}})
+    config = Lx::Config.new(root: @root, ai: true, env: {})
+
+    assert_equal url, config.process_environment(config.service("audio_worker")).fetch("MITSUBACHI_AI_DATABASE_URL")
+  end
+
   def test_管理対象postgresはprivateソケットに限定する
     write_override("database" => {"managed" => true})
     config = Lx::Config.new(root: @root, env: {})
