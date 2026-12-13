@@ -101,6 +101,7 @@ module Lx
       @local_env.merge(
         "GEMINI_API_KEY" => nil,
         "DEVKIT_GATEWAY_TOKEN" => nil,
+        "MITSUBACHI_AI_GATEWAY_TOKEN" => nil,
         "MITSUBACHI_AI_GATEWAY_URL" => nil,
         "CLOUDFLARE_API_TOKEN" => nil,
         "CLOUDFLARE_API_KEY" => nil,
