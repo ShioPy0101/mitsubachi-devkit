@@ -110,6 +110,29 @@ class ConfigTest < Minitest::Test
     assert ai.ensure_safe!
   end
 
+  def test_AIワーカーをローカルDBに固定して外部接続設定を遮断する
+    @root.join(".env.local").write("MITSUBACHI_AI_DATABASE_URL=postgresql://external.invalid/file\n")
+    write_override("ai_services" => {"audio_worker" => {"env" => {
+      "MITSUBACHI_AI_DATABASE_URL" => "postgresql://external.invalid/service",
+      "PGHOST" => "external.invalid", "PGSERVICE" => "external"
+    }}})
+    config = Lx::Config.new(root: @root, ai: true, env: {
+      "MITSUBACHI_AI_DATABASE_URL" => "postgresql://external.invalid/shell"
+    })
+    assert config.ensure_safe!
+    env = config.process_environment(config.service("audio_worker"))
+    assert_equal config.database_url, env.fetch("MITSUBACHI_AI_DATABASE_URL")
+    assert_nil env.fetch("PGHOST")
+    assert_nil env.fetch("PGSERVICE")
+    assert_nil config.process_environment(config.service("gateway")).fetch("MITSUBACHI_AI_DATABASE_URL")
+  end
+
+  def test_AIワーカーの起動環境も外部DBを拒否する
+    write_override("database" => {"url" => "postgresql://external.invalid/mitsubachi_ruby_development"})
+    config = Lx::Config.new(root: @root, ai: true, env: {})
+    assert_raises(Lx::SafetyError) { config.process_environment(config.service("audio_worker")) }
+  end
+
   def test_管理対象postgresはprivateソケットに限定する
     write_override("database" => {"managed" => true})
     config = Lx::Config.new(root: @root, env: {})

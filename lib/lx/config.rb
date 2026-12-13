@@ -102,6 +102,7 @@ module Lx
         "GEMINI_API_KEY" => nil,
         "DEVKIT_GATEWAY_TOKEN" => nil,
         "MITSUBACHI_AI_GATEWAY_URL" => nil,
+        "MITSUBACHI_AI_DATABASE_URL" => nil,
         "CLOUDFLARE_API_TOKEN" => nil,
         "CLOUDFLARE_API_KEY" => nil,
         "CLOUDFLARE_GLOBAL_API_KEY" => nil,
@@ -117,6 +118,7 @@ module Lx
 
     def process_environment(service)
       env = local_environment.merge(service.env)
+      env["MITSUBACHI_AI_DATABASE_URL"] = nil
       return env unless ai
 
       if service.name == "ruby_internal"
@@ -133,7 +135,11 @@ module Lx
           token = unquote(match[1]) if match
         end
       end
-      env.merge("MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787", "DEVKIT_GATEWAY_TOKEN" => token)
+      # pgx can otherwise fill in a missing URL host from libpq environment settings.
+      check_database!(database_url)
+      %w[PGHOST PGHOSTADDR PGPORT PGDATABASE PGSERVICE PGSERVICEFILE].each { |key| env[key] = nil }
+      env.merge("MITSUBACHI_AI_GATEWAY_URL" => "http://127.0.0.1:8787",
+                "DEVKIT_GATEWAY_TOKEN" => token, "MITSUBACHI_AI_DATABASE_URL" => database_url)
     end
 
     def ensure_safe!
@@ -231,6 +237,7 @@ module Lx
 
     def check_database!(value)
       uri = URI.parse(value)
+      refuse!("invalid database URL scheme") unless %w[postgres postgresql].include?(uri.scheme)
       database = uri.path.to_s.delete_prefix("/")
       refuse!("database #{database.inspect}") unless database == database_name && database.end_with?("_development")
       refuse!("database host #{uri.host}") if uri.host && !uri.host.empty? && !local_host?(uri.host)
