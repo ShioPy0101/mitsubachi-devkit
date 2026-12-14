@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 abort "AI development fixtures require Rails development" unless Rails.env.development?
-abort "Run lx setup --ai with the audio release stack first" unless AiAudioJob.table_exists? && AiMaterialMembershipSetting.column_names.include?("can_analyze")
+abort "Run lx setup --ai with the audio release stack first" unless AiAudioJob.table_exists? && AiMaterialTenantSetting.table_exists?
 
 profiles = %w[off audio vad browser cloud summary quota full]
 
@@ -16,8 +16,6 @@ Organization.transaction do
     user.update!(organization: organization) if user.organization_id.nil?
     membership = organization.organization_memberships.find_or_initialize_by(user: user)
     membership.update!(role: :member, status: :active)
-    settings = membership.ai_material_membership_setting || membership.build_ai_material_membership_setting
-    settings.update!(enabled: name != "off", can_upload: name != "off", can_split: name != "off", can_analyze: %w[browser cloud summary quota full].include?(name))
     if name != "off"
       # Repeated seeding preserves processing settings saved through the system admin screen.
       profile = AiMaterialTenantSetting.find_or_initialize_by(organization: organization)
