@@ -5,6 +5,7 @@ require "fileutils"
 
 require "lx"
 require "lx/system"
+require "lx/config"
 
 module Lx
   class Database
@@ -14,11 +15,11 @@ module Lx
     end
 
     def server_reachable?
-      @runner.capture("pg_isready", "-d", admin_url).success?
+      @runner.capture("pg_isready", "-d", admin_url, env: Config::POSTGRES_TARGET_ENV).success?
     end
 
     def database_exists?
-      @runner.capture("psql", @config.database_url, "-Atqc", "SELECT 1").success?
+      @runner.capture("psql", @config.database_url, "-Atqc", "SELECT 1", env: Config::POSTGRES_TARGET_ENV).success?
     end
 
     def start_managed!(manager:, output: $stdout)
@@ -49,7 +50,7 @@ module Lx
       ruby = @config.service("ruby")
       @runner.run!(
         "bin/rails", "db:prepare",
-        env: @config.local_environment.merge(ruby.env),
+        env: @config.process_environment(ruby),
         chdir: ruby.cwd,
         output:
       )

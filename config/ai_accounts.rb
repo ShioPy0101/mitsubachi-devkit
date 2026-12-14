@@ -9,12 +9,12 @@ accounts = User.where("email LIKE ?", "devkit-ai-%@example.test")
 if accounts.empty?
   puts "No DevKit accounts found. Use lx ai seed or lx ai system-admin."
 else
-  puts ["Email", "Role", "Primary organization", "Organization role", "Account status", "Membership status"].join("\t")
+  puts ["Email", "System administrator", "Primary organization", "Organization role", "Account status", "Membership status"].join("\t")
   accounts.each do |account|
     membership = account.organization_memberships.find { |entry| entry.organization_id == account.organization_id }
     puts [
       account.email,
-      account.role,
+      account.system_admin? ? "yes" : "no",
       account.organization&.name || "-",
       membership&.role || "-",
       account.suspended? ? "suspended" : "active",

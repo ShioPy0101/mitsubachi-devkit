@@ -12,7 +12,7 @@ User.transaction do
   user.update!(role: :system_admin)
 
   membership = organization.organization_memberships.find_or_initialize_by(user: user)
-  membership.update!(role: :organization_admin, status: :active)
+  membership.update!(role: :member, status: :active)
 end
 
 puts "System administrator  #{email}"

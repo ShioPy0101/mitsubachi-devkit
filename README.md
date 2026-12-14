@@ -240,14 +240,16 @@ bin/check
 
 `--ai` を指定すると、既存サービスに加え、Ruby内部API、Go音声ワーカー、ローカルのGatewayを起動します。Rubyの内部APIはDevKitが作る所有者専用ディレクトリ内のUnixソケットを使います。Nginxの外部ルートは追加しません。Goの分割処理は既存のFFmpegとFFprobeを使います。
 
-使用するブランチ
+リリース前の構成を確認するときは、次のドラフトを検証用ブランチに組み合わせてください。各リポジトリのmainで利用できる状態になった後はmainを使用します。
 
-| リポジトリ | ブランチ |
+| リポジトリ | 検証対象 |
 | --- | --- |
-| mitsubachi-ruby | `feat/drive-audio-analysis`（ブラウザVADの後続） |
-| mitsubachi-front | `feat/drive-audio-analysis`（ブラウザVADの後続） |
-| mitsubachi-go | `feat/drive-audio-analysis`（ブラウザVADの後続） |
-| mitsubachi-ai-gateway | `feat/local-ai-development`（鉄道解析を含む `feat/audio-inference` の子ブランチ） |
+| mitsubachi-ruby | [音声素材の復旧と全体補正 #165](https://github.com/ShioPy0101/mitsubachi-ruby/pull/165)、[Gateway上限API #163](https://github.com/ShioPy0101/mitsubachi-ruby/pull/163) |
+| mitsubachi-front | [AI監査 #104](https://github.com/ShioPy0101/mitsubachi-front/pull/104)、[Drive音声処理 #105](https://github.com/ShioPy0101/mitsubachi-front/pull/105)、[組織設定 #106](https://github.com/ShioPy0101/mitsubachi-front/pull/106)、[AI基盤設定 #102](https://github.com/ShioPy0101/mitsubachi-front/pull/102) |
+| mitsubachi-go | [Gateway上限転送と監査 #15](https://github.com/ShioPy0101/mitsubachi-go/pull/15) |
+| mitsubachi-ai-gateway | [本番Gateway上限 #13](https://github.com/ShioPy0101/mitsubachi-ai-gateway/pull/13) |
+
+Railsは主スキーマを、Goは全体補正、ブラウザー処理のリース、Gateway上限の3テーブルを管理します。検証では新規の開発用DBを使用します。
 
 兄弟配置以外では `.env.local` で `MITSUBACHI_GO_ROOT`、`MITSUBACHI_GATEWAY_ROOT` を指定します。既存の三つのリポジトリのパス指定も使えます。各サービスの対応ブランチを取得した後に実行します。
 
@@ -265,8 +267,8 @@ bin/check
 
 システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
 `devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
-`./lx ai accounts` を実行すると、作成済みのDevKit用アカウントのメールアドレス、全体ロール、
-主所属組織、組織内ロールと状態を確認できます。
+`./lx ai accounts` を実行すると、作成済みのDevKit用アカウントのメールアドレス、システム管理権限、
+主所属組織、組織内ロールとアカウント・所属の状態を確認できます。
 
 ### ローカルPostgreSQLをDevKitで管理する場合
 
@@ -295,8 +297,8 @@ Liveは既存のMockを停止してから起動します。外部通信と利用
 1. [Google AI Studio](https://aistudio.google.com/apikey) で開発用Geminiキーを取得します。GatewayリポジトリのGit管理外の `.dev.vars.live` に、`GEMINI_API_KEY` とローカルHTTP呼び出し用に生成した `DEVKIT_GATEWAY_TOKEN` を設定します。キーはフロントへ渡しません。
 2. DevKitの `.env.local` に開発アカウントの `DEVKIT_CLOUDFLARE_ACCOUNT_ID` を設定します。バックグラウンドで起動するWranglerのため、GatewayリポジトリのGit管理外の `.env.wrangler.local` に、その開発アカウント専用の `CLOUDFLARE_API_TOKEN` を設定します。本番デプロイ用Token、mTLSの秘密鍵は使いません。
 3. `AI_EXECUTION_MODE=live ./lx pm restart --ai` を実行し、`/health` が `live` を返すことを確認します。
-4. `./lx ai seed` で `devkit-ai-full@example.test` を作成します。通常のDriveで音声をアップロードするか既存の音声を選択し、選択ツールバー、右クリック、または行の三点メニューから「AIで素材を整理」を実行します。 左ナビの「AI素材アップロード」からは新しい音声を選び、アップロード後に自動で整理できます。
-5. アップロード進捗と同じ位置で処理工程を確認し、生成先を開きます。組織で設定された処理方式で分割・文字起こし・補正を順に実行します。ブラウザ処理の途中でページを離れた場合は、Driveを再び開くと保存済みの区間から処理を続けます。各MP3のプレビューで補正後の文字起こしと概要を確認できます。組織管理の「AI監査ログ」でジョブID、解析状態、GatewayのリクエストIDを確認できます。
-6. 処理方式を変更する場合は、システム管理者で「組織」の詳細を開き、「AI素材整理の処理設定」を確認します。同じ画面で通常アップロードを音声のみに制限できます。Live起動時にGatewayが鉄道候補索引をDevKitのローカルD1に適用します。
+4. `./lx ai seed` で `devkit-ai-full@example.test` を作成します。通常のDriveで音声をアップロードするか既存の音声を選択し、選択ツールバー、右クリック、または行の三点メニューから「AIで素材を整理」を実行します。 Drive上部の「AI素材アップロード」からは新しい音声を選び、アップロード後に自動で整理できます。
+5. アップロード進捗と同じ位置で処理工程を確認し、生成先を開きます。組織で設定された処理方式で分割・文字起こし・補正を順に実行します。ブラウザ処理の途中でページを離れた場合は、Driveを再び開くと保存済みの区間から処理を続けます。各MP3のプレビューで補正後の文字起こしと概要を確認できます。システム管理の「ログ・利用状況」内にある「AI監査ログ」でジョブID、解析状態、GatewayのリクエストIDを確認できます。
+6. 処理方式を変更する場合は、システム管理者で「組織」の詳細を開き、「AI素材整理の処理設定」を確認します。同じ画面で通常アップロードを音声のみに制限できます。Gateway全体の上限はシステム管理の「AI基盤設定」で変更できます。Live起動時にGatewayが鉄道候補索引をDevKitのローカルD1に適用します。
 
-Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。ローカルのHTTP入口で本番WAFとmTLSを再現するものではありません。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。
+Workers AIにはWranglerの開発アカウントのリモートBindingを利用します。本番のworkers.dev入口は送信元IPと本番専用Bearerで認証します。DevKitのHTTP入口はループバック上にあり、Liveでは開発用トークンを使用します。GeminiキーやローカルHTTPトークンはログ、コマンド引数、リポジトリへ出さないでください。
