@@ -39,9 +39,10 @@ class EnvironmentTest < Minitest::Test
   class FakeProcessManager
     attr_reader :starts, :stops
 
-    def initialize(names, running: false)
+    def initialize(names, running: false, fail_on: nil)
       @names = names
       @running = running
+      @fail_on = fail_on
       @starts = []
       @stops = []
     end
@@ -54,12 +55,15 @@ class EnvironmentTest < Minitest::Test
     end
 
     def start(name)
+      raise Lx::CommandError, "Port conflict" if name == @fail_on
+
       @starts << name
       Lx::ProcessManager::Status.new(name, :running, 2000 + @starts.length, "started")
     end
 
     def stop(name)
       @stops << name
+      Lx::ProcessManager::Status.new(name, :stopped, nil, "stopped")
     end
   end
 
@@ -106,6 +110,15 @@ class EnvironmentTest < Minitest::Test
     assert_match(/ffmpeg/, error.message)
     assert_empty manager.starts
     assert_equal 0, @database.prepares
+  end
+
+  def test_起動途中の失敗ではこの起動で開始したサービスを逆順に停止する
+    manager = FakeProcessManager.new(@config.managed_service_names, fail_on: "nginx")
+
+    assert_raises(Lx::CommandError) { environment(manager:).start }
+
+    assert_equal %w[mailpit ruby front], manager.starts
+    assert_equal %w[front ruby mailpit], manager.stops
   end
 
   private
