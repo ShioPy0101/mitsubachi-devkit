@@ -60,7 +60,7 @@ lx pm stop
 
 `start` は設定と production safety を確認し、runtime と Nginx 設定を生成してから、PostgreSQL 接続、`db:prepare`、mailpit、ruby、front、nginx、adminer の順で処理します。SMTP依存先を先に利用可能にしてからRailsを起動します。起動済みサービスは PID、プロセス開始情報、healthcheck を確認してスキップするため、繰り返し実行しても多重起動しません。
 
-`stop` は devkit が記録した PID とプロセス開始情報が一致するプロセスグループだけへ SIGTERM を送ります。タイムアウトした場合のみ SIGKILL へ進みます。OS が管理する PostgreSQL や、別途起動した Rails、Node、Nginx は停止しません。
+`stop` は記録された起動ID・PID・プロセスグループを照合してから管理プロセスへ停止を依頼します。管理プロセスが同一グループの子孫へSIGTERMを中継し、グループ全体の終了を待ちます。タイムアウトした場合は管理プロセスからSIGKILLを中継します。PIDが再利用されて照合できない場合は誤停止せず、記録を保持して失敗扱いにします。OSが管理するPostgreSQLや、別途起動したRails、Node、Nginxは停止しません。
 
 ログは `runtime/logs/`、プロセス情報は `runtime/pids/`、ローカルファイルは `runtime/storage/` に置かれ、すべて Git 管理外です。
 
@@ -176,7 +176,7 @@ devkit 管理外のプロセスは自動停止しません。所有者を確認�
 
 ### stale PID
 
-`lx pm status` は PID とプロセスの開始情報を確認できない場合に `stale` を表示します。その場合、`status` と `stop` は PID 記録を保持します。起動に成功すると新しい記録に置き換わります。コンテナやサンドボックスからはホスト側のプロセスが見えない場合があるため、DevKit を起動したシェルで状態を確認してください。
+`lx pm status` は PID と起動情報を確認できない場合に `stale` を表示します。プロセスグループが既に消えている stale 記録は `stop` が安全に削除します。PID再利用などで別プロセスが存在する場合は記録を保持し、停止も再起動も中止します。起動時に後続サービスのポート競合などが起きた場合は、その起動処理で開始したサービスを逆順に停止します。プロセス起動時はDevKitの管理プロセスをグループリーダーとして置き、子孫が終了するまでPIDを維持します。
 
 ### nginx config error
 
