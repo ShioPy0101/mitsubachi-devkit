@@ -14,7 +14,7 @@ else
     membership = account.organization_memberships.find { |entry| entry.organization_id == account.organization_id }
     puts [
       account.email,
-      account.role,
+      account.system_admin? ? "system_admin" : membership&.role || "member",
       account.organization&.name || "-",
       membership&.role || "-",
       account.suspended? ? "suspended" : "active",

@@ -9,10 +9,11 @@ User.transaction do
   user = User.find_or_initialize_by(email: email)
   user.password = SecureRandom.hex(24) if user.new_record?
   user.organization ||= organization
-  user.update!(role: :system_admin)
+  admin_attributes = user.has_attribute?(:system_admin) ? { system_admin: true } : { role: :system_admin }
+  user.update!(admin_attributes)
 
   membership = organization.organization_memberships.find_or_initialize_by(user: user)
-  membership.update!(role: :organization_admin, status: :active)
+  membership.update!(role: :member, status: :active)
 end
 
 puts "System administrator  #{email}"

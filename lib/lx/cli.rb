@@ -96,15 +96,24 @@ module Lx
       script = case action
                when "seed" then "ai_seed.rb"
                when "system-admin" then "ai_system_admin.rb"
+               when "promote-system-admin" then "ai_promote_system_admin.rb"
                when "accounts" then "ai_accounts.rb"
-               else raise ConfigError, "Usage: lx ai <seed|system-admin|accounts>"
+               else raise ConfigError, "Usage: lx ai <seed|system-admin|promote-system-admin|accounts>"
                end
 
-      reject_arguments!("ai #{action}")
+      environment = config.local_environment.merge(config.service("ruby").env)
+      if action == "promote-system-admin"
+        email = @argv.shift
+        raise ConfigError, "Usage: lx ai promote-system-admin <email>" if email.to_s.empty? || !@argv.empty?
+
+        environment["DEVKIT_SYSTEM_ADMIN_EMAIL"] = email
+      else
+        reject_arguments!("ai #{action}")
+      end
       config.ensure_safe!
       ruby = config.service("ruby")
       @runner.run!("bin/rails", "runner", @root.join("config", script).to_s,
-                   env: config.local_environment.merge(ruby.env), chdir: ruby.cwd, output: @output)
+                   env: environment, chdir: ruby.cwd, output: @output)
       0
     end
 

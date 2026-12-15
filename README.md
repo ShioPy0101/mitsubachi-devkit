@@ -267,6 +267,9 @@ bin/check
 `devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
 `./lx ai accounts` を実行すると、作成済みのDevKit用アカウントのメールアドレス、全体ロール、
 主所属組織、組織内ロールと状態を確認できます。
+既存の開発アカウントをシステム管理者にする場合は、
+`./lx ai promote-system-admin devkit-ai-audio@example.test` を実行します。
+対象アカウントが存在する場合に限り全体ロールを変更し、組織所属などは維持します。
 
 ### ローカルPostgreSQLをDevKitで管理する場合
 

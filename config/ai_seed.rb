@@ -16,8 +16,6 @@ Organization.transaction do
     user.update!(organization: organization) if user.organization_id.nil?
     membership = organization.organization_memberships.find_or_initialize_by(user: user)
     membership.update!(role: :organization_admin, status: :active)
-    settings = membership.ai_material_membership_setting || membership.build_ai_material_membership_setting
-    settings.update!(enabled: name != "off", can_upload: name != "off", can_split: name != "off", can_analyze: name != "off")
     if name != "off" && AiMaterialTenantSetting.column_names.include?("processing_options")
       # Repeated seeding preserves processing settings saved through the system admin screen.
       profile = AiMaterialTenantSetting.find_or_initialize_by(organization: organization)
