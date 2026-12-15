@@ -17,6 +17,7 @@ class ProcessManagerTest < Minitest::Test
       @identities = {}
       @next_pid = 10_000
       @now = 0.0
+      @started_at_matches = false
     end
 
     def spawn(**attributes)
@@ -35,9 +36,29 @@ class ProcessManagerTest < Minitest::Test
       @identities[pid]
     end
 
+    def legacy_identity(pid)
+      identity(pid)
+    end
+
+    def group_id(pid)
+      pid
+    end
+
+    def group_alive?(group_id)
+      alive?(group_id)
+    end
+
+    def started_at_matches?(_pid, _recorded_at)
+      @started_at_matches
+    end
+
     def signal(pid, name)
       @signals << [pid, name]
       @alive[pid] = false if %w[TERM KILL].include?(name)
+    end
+
+    def signal_group(group_id, name)
+      signal(group_id, name)
     end
 
     def monotonic
@@ -50,6 +71,10 @@ class ProcessManagerTest < Minitest::Test
 
     def make_stale(pid)
       @alive[pid] = false
+    end
+
+    def allow_legacy_started_at_match
+      @started_at_matches = true
     end
   end
 
@@ -70,8 +95,12 @@ class ProcessManagerTest < Minitest::Test
   end
 
   class FakeHealthProbe
+    def initialize(healthy: true)
+      @healthy = healthy
+    end
+
     def healthy?(_url)
-      true
+      @healthy
     end
   end
 
@@ -131,6 +160,22 @@ class ProcessManagerTest < Minitest::Test
     assert_empty @backend.signals
   end
 
+  def test_旧PID記録は開始時刻で照合しprocess_groupを停止する
+    started = @manager.start("nginx")
+    service = @config.service("nginx")
+    record = JSON.parse(service.pid_path.read)
+    record.delete("identity_format")
+    record.delete("process_group_id")
+    record["identity"] = "旧形式のローカル時刻"
+    Lx::StateStore.new.write(service.pid_path, record)
+    @backend.allow_legacy_started_at_match
+
+    result = @manager.stop("nginx")
+
+    assert_equal :stopped, result.state
+    assert_equal [[started.pid, "TERM"]], @backend.signals
+  end
+
   def test_restartは全サービスを停止して再起動する
     @config.managed_service_names.each { |name| @manager.start(name) }
     original_count = @backend.spawns.length
@@ -141,17 +186,28 @@ class ProcessManagerTest < Minitest::Test
     assert results.all? { |status| status.state == :running }
   end
 
-  def test_プロセスを確認できない場合は管理記録を保持する
+  def test_restartは所有権を確認できないprocess_groupがある場合に再起動しない
+    @config.managed_service_names.each { |name| @manager.start(name) }
+    original_count = @backend.spawns.length
+    record = JSON.parse(@config.service("nginx").pid_path.read)
+    @backend.instance_variable_get(:@identities)[record.fetch("pid")] = "reused-pid"
+
+    results = @manager.restart_all
+
+    assert_equal original_count, @backend.spawns.length
+    assert_equal :stale, results.find { |status| status.name == "nginx" }.state
+  end
+
+  def test_停止済みのstale記録は安全確認後に削除する
     started = @manager.start("mailpit")
     pid_path = @config.service("mailpit").pid_path
-    saved = pid_path.read
     @backend.make_stale(started.pid)
     @port_probe.open = true
 
     assert_equal :stale, @manager.status("mailpit").state
-    assert_equal :stale, @manager.stop("mailpit").state
+    assert_equal :stopped, @manager.stop("mailpit").state
     assert_raises(Lx::CommandError) { @manager.start("mailpit") }
-    assert_equal saved, pid_path.read
+    refute pid_path.exist?
     assert_empty @backend.signals
     assert_equal 1, @backend.spawns.length
   end
@@ -178,6 +234,20 @@ class ProcessManagerTest < Minitest::Test
 
     assert_match(/Port 3001 is already in use/, error.message)
     assert_empty @backend.spawns
+  end
+
+  def test_起動時のhealthcheck失敗では生成したprocess_groupを停止して記録を消す
+    manager = Lx::ProcessManager.new(
+      config: @config,
+      backend: @backend,
+      port_probe: @port_probe,
+      health_probe: FakeHealthProbe.new(healthy: false)
+    )
+
+    assert_raises(Lx::CommandError) { manager.start("ruby") }
+
+    assert_equal [[10_001, "TERM"]], @backend.signals
+    refute @config.service("ruby").pid_path.exist?
   end
 
   def test_管理外の内部RubyがUnixソケットを使用中なら起動を拒否する

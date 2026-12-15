@@ -122,13 +122,17 @@ module Lx
 
     def pm_stop
       reject_arguments!("pm stop")
-      process_manager.stop_all.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
-      0
+      statuses = process_manager.stop_all
+      statuses.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
+      statuses.all? { |status| status.state == :stopped } ? 0 : 1
     end
 
     def pm_restart
       reject_arguments!("pm restart")
-      process_manager.stop_all.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
+      statuses = process_manager.stop_all
+      statuses.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
+      return 1 unless statuses.all? { |status| status.state == :stopped }
+
       pm_start
     end
 
@@ -181,6 +185,7 @@ module Lx
           pm <command>       Start, stop, restart, inspect, or view service logs
           ai seed            Create local AI processing settings scenarios
           ai system-admin    Create the local system administrator
+          ai promote-system-admin <email> Promote an existing local account
           ai accounts        List local AI development accounts
       HELP
       code

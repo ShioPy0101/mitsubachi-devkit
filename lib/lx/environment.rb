@@ -40,7 +40,7 @@ module Lx
           existing.fetch(name)
         else
           status = @process_manager.start(name)
-          started_here << name
+          started_here << name if status.detail == "started"
           print_start_status(status)
           status
         end
@@ -90,7 +90,10 @@ module Lx
     end
 
     def safely_stop(name)
-      @process_manager.stop(name)
+      status = @process_manager.stop(name)
+      return if status.state == :stopped
+
+      @output.puts("warning: failed to roll back #{name}: #{status.detail}")
     rescue Error => error
       @output.puts("warning: failed to roll back #{name}: #{error.message}")
     end

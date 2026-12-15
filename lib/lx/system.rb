@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "etc"
 require "net/http"
 require "open3"
 require "pathname"
+require "rbconfig"
 require "socket"
+require "time"
 require "uri"
 
 require "lx"
@@ -48,12 +51,21 @@ module Lx
   end
 
   class ProcessBackend
+    ProcessInfo = Data.define(:group_id, :start_ticks, :state)
+
+    def initialize(proc_root: Pathname("/proc"), boot_id_path: Pathname("/proc/sys/kernel/random/boot_id"))
+      @proc_root = Pathname(proc_root)
+      @boot_id_path = Pathname(boot_id_path)
+    end
+
     def spawn(command:, env:, cwd:, log_path:)
       FileUtils.mkdir_p(log_path.dirname)
       log = File.open(log_path, "a")
       log.sync = true
       log.puts("\n==> #{Time.now}: #{command.join(' ')}")
-      pid = Process.spawn(env, *command, chdir: cwd.to_s, in: File::NULL, out: log, err: log, pgroup: true)
+      supervisor = Pathname(__dir__).join("process_supervisor.rb")
+      pid = Process.spawn(env, RbConfig.ruby, supervisor.to_s, "--", *command,
+                          chdir: cwd.to_s, in: File::NULL, out: log, err: log, pgroup: true)
       Process.detach(pid)
       pid
     ensure
@@ -70,14 +82,57 @@ module Lx
     end
 
     def identity(pid)
-      output, status = Open3.capture2({"LC_ALL" => "C"}, "ps", "-p", pid.to_s, "-o", "lstart=")
-      return nil unless status.success?
+      info = process_info(pid)
+      return nil unless info
 
-      output.strip
+      "proc-v1:#{@boot_id_path.read.strip}:#{pid}:#{info.group_id}:#{info.start_ticks}"
+    rescue Errno::ENOENT, Errno::EACCES, Errno::EIO
+      nil
+    end
+
+    def legacy_identity(pid)
+      output, status = Open3.capture2({ "LC_ALL" => "C" }, "ps", "-p", pid.to_s, "-o", "lstart=")
+      status.success? ? output.strip : nil
+    end
+
+    def started_at_matches?(pid, recorded_at)
+      info = process_info(pid)
+      return false unless info && recorded_at
+
+      ticks_per_second = Etc.sysconf(Etc::SC_CLK_TCK)
+      uptime = Float(@proc_root.join("uptime").read.split.first)
+      process_started_at = Time.now.to_f - uptime + info.start_ticks.to_f / ticks_per_second
+      (Time.parse(recorded_at).to_f - process_started_at).between?(-0.1, 2.5)
+    rescue ArgumentError, TypeError, SystemCallError
+      false
+    end
+
+    def group_id(pid)
+      process_info(pid)&.group_id
+    end
+
+    def group_alive?(group_id)
+      return false unless group_id&.positive?
+
+      Process.kill(0, -group_id)
+      true
+    rescue Errno::ESRCH
+      false
+    rescue Errno::EPERM
+      true
     end
 
     def signal(pid, name)
-      Process.kill(name, -pid)
+      # The supervisor relays signals while it still owns the process group ID.
+      Process.kill(name == "KILL" ? "USR1" : name, pid)
+    rescue Errno::ESRCH
+      nil
+    end
+
+    def signal_group(group_id, name)
+      return unless group_id&.positive?
+
+      Process.kill(name, -group_id)
     rescue Errno::ESRCH
       nil
     end
@@ -88,6 +143,19 @@ module Lx
 
     def sleep(seconds)
       Kernel.sleep(seconds)
+    end
+
+    private
+
+    def process_info(pid)
+      stat = @proc_root.join(pid.to_s, "stat").read
+      closing_paren = stat.rindex(")")
+      return nil unless closing_paren
+
+      fields = stat[(closing_paren + 1)..].split
+      ProcessInfo.new(Integer(fields.fetch(2)), fields.fetch(19), fields.fetch(0))
+    rescue Errno::ENOENT, Errno::EACCES, Errno::EIO, ArgumentError, IndexError
+      nil
     end
   end
 
