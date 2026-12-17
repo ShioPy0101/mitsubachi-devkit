@@ -11,6 +11,7 @@ User.transaction do
   user.organization ||= organization
   user.update!(role: :system_admin)
 
+  # 管理者も Drive では他の利用者と同じ有効な所属を使う。
   membership = organization.organization_memberships.find_or_initialize_by(user: user)
   membership.update!(role: :member, status: :active)
 end
