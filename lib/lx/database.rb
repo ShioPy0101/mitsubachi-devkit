@@ -44,9 +44,40 @@ module Lx
       status
     end
 
+    def ensure_user_role_schema!(preparing: false)
+      user_model = @config.repository("ruby").join("app/models/user.rb")
+      return unless user_model.file? && user_model.read.match?(/^\s*enum\s+:role\b/)
+
+      query = <<~SQL
+        SELECT CASE WHEN to_regclass('users') IS NULL THEN 'missing'
+        WHEN EXISTS (
+          SELECT 1 FROM pg_attribute
+          WHERE attrelid = to_regclass('users') AND attname = 'system_admin' AND NOT attisdropped
+        ) AND NOT EXISTS (
+          SELECT 1 FROM pg_attribute
+          WHERE attrelid = to_regclass('users') AND attname = 'role' AND NOT attisdropped
+        ) THEN 'incompatible' ELSE 'compatible' END
+      SQL
+      result = @runner.capture("psql", @config.database_url, "-Atqc", query, env: Config::POSTGRES_TARGET_ENV)
+      state = result.stdout.strip if result.success?
+      if state == "incompatible"
+        raise CommandError, "This Ruby checkout requires users.role, but the DevKit database uses users.system_admin. " \
+          "Use a separate development database (see README) before switching between these branches."
+      end
+      return unless preparing && (state.nil? || state == "missing")
+
+      schema = @config.repository("ruby").join("db/schema.rb")
+      users = schema.read[/^  create_table "users"[^\n]*\n(.*?)^  end$/m, 1] if schema.file?
+      return unless users&.match?(/t\.boolean "system_admin"/) && !users.match?(/t\.integer "role"/)
+
+      raise CommandError, "db/schema.rb has users.system_admin but this checkout requires users.role. " \
+        "Restore the schema from the selected Ruby branch before creating a new development database."
+    end
+
     def prepare!(output: $stdout)
       raise CommandError, "Local PostgreSQL is not reachable" unless server_reachable?
 
+      ensure_user_role_schema!(preparing: true)
       ruby = @config.service("ruby")
       @runner.run!(
         "bin/rails", "db:prepare",
