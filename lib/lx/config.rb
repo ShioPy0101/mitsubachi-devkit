@@ -180,7 +180,7 @@ module Lx
       values = @env.to_h.merge(@local_env)
       values.merge(
         "DEVKIT_ROOT" => root.to_s,
-        "RUNTIME_ROOT" => root.join("runtime").to_s,
+        "RUNTIME_ROOT" => values.fetch("MITSUBACHI_RUNTIME_ROOT", root.join("runtime").to_s),
         "GO_ROOT" => values.fetch("MITSUBACHI_GO_ROOT", parent.join("mitsubachi-go").to_s),
         "GATEWAY_ROOT" => values.fetch("MITSUBACHI_GATEWAY_ROOT", parent.join("mitsubachi-ai-gateway").to_s),
         "RUBY_ROOT" => values.fetch("MITSUBACHI_RUBY_ROOT", parent.join("mitsubachi-ruby").to_s),
