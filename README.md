@@ -268,7 +268,7 @@ Railsは主スキーマを、Goは全体補正、ブラウザー処理のリー�
 システム管理画面を検証する場合は、`./lx ai system-admin` で開発DBに
 `devkit-ai-system-admin@example.test` を作成します。ログインリンクはMailpitに届きます。
 `./lx ai accounts` を実行すると、作成済みのDevKit用アカウントのメールアドレス、システム管理権限、
-主所属組織とアカウント・所属の状態を確認できます。
+主所属組織、組織内ロールとアカウント・所属の状態を確認できます。
 
 ### ローカルPostgreSQLをDevKitで管理する場合
 
