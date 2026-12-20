@@ -104,7 +104,7 @@ class ConfigTest < Minitest::Test
     refute_includes default.managed_service_names, "gateway"
 
     ai = Lx::Config.new(root: @root, ai: true, env: {"GEMINI_API_KEY" => "private"})
-    assert_equal %w[ruby_internal gateway audio_worker], ai.managed_service_names.last(3)
+    assert_equal %w[ruby_internal gateway audio_worker audio_export], ai.managed_service_names.last(4)
     assert_equal @tmp.join("mitsubachi-go"), ai.service("audio_worker").cwd
     assert_nil ai.local_environment.fetch("GEMINI_API_KEY")
     assert ai.ensure_safe!

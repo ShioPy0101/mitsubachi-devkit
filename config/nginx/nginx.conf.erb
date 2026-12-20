@@ -46,6 +46,17 @@ http {
 
         # Rails が認可後に返す X-Accel-Redirect だけがこの location へ到達する。
         # Nginx の静的配信に委譲することで Range / 206 / Content-Range を再現する。
+        location /internal/audio-exports/ {
+            internal;
+            access_log off;
+            proxy_pass http://unix:<%= runtime_root %>/ai/export.sock;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_buffering off;
+            proxy_read_timeout 1260s;
+            proxy_send_timeout 1260s;
+        }
+
         location /internal/storage/drive_items/ {
             internal;
             alias <%= storage_root %>/drive_items/;

@@ -120,7 +120,7 @@ services:
       - 8025
     healthcheck: http://127.0.0.1:8025/
 
-ai_startup_order: [ruby_internal, gateway, audio_worker]
+ai_startup_order: [ruby_internal, gateway, audio_worker, audio_export]
 
 ai_services:
   ruby_internal:
@@ -146,6 +146,14 @@ ai_services:
     command: [go, run, ./cmd/audio-worker]
     env:
       MITSUBACHI_AI_INTERNAL_SOCKET: ${RUNTIME_ROOT}/ai/registry.sock
+
+  audio_export:
+    unix_socket: ${RUNTIME_ROOT}/ai/export.sock
+    cwd: ${GO_ROOT}
+    command: [go, run, ./cmd/audio-export]
+    env:
+      MITSUBACHI_AI_INTERNAL_SOCKET: ${RUNTIME_ROOT}/ai/registry.sock
+      MITSUBACHI_AUDIO_EXPORT_SOCKET: ${RUNTIME_ROOT}/ai/export.sock
 
 managed_postgres_service:
   cwd: ${DEVKIT_ROOT}
