@@ -43,15 +43,33 @@ class NginxRangeTest < Minitest::Test
   end
 
   def test_X_Accel_Redirect経由のRange_requestを206で配信する
-    request = Net::HTTP::Get.new("/api/download")
-    request["Range"] = "bytes=2-5"
-
-    response = Net::HTTP.start("127.0.0.1", @nginx_port) { |http| http.request(request) }
+    response = request_media(origin: "http://127.0.0.1:3000", range: "bytes=2-5")
 
     assert_equal "206", response.code
     assert_equal "2345", response.body
     assert_equal "bytes 2-5/10", response["Content-Range"]
     assert_equal "bytes", response["Accept-Ranges"]
+    assert_equal ["http://127.0.0.1:3000"], response.get_fields("Access-Control-Allow-Origin")
+    assert_equal "true", response["Access-Control-Allow-Credentials"]
+  end
+
+  def test_通常の配信にもRailsが許可したCORSヘッダーを付ける
+    response = request_media(origin: "http://localhost:3000")
+
+    assert_equal "200", response.code
+    assert_equal "0123456789", response.body
+    assert_equal ["http://localhost:3000"], response.get_fields("Access-Control-Allow-Origin")
+    assert_equal "true", response["Access-Control-Allow-Credentials"]
+    assert_equal "Content-Disposition, X-Request-ID", response["Access-Control-Expose-Headers"]
+    assert_includes response["Vary"].split(/,\s*/), "Origin"
+  end
+
+  def test_Railsが許可しないOriginにはCORSを付与しない
+    response = request_media(origin: "http://127.0.0.1:9000")
+
+    assert_equal "200", response.code
+    assert_nil response["Access-Control-Allow-Origin"]
+    assert_nil response["Access-Control-Allow-Credentials"]
   end
 
   def test_internal_storageへ直接アクセスできない
@@ -71,6 +89,12 @@ class NginxRangeTest < Minitest::Test
   end
 
   private
+
+  def request_media(origin:, range: nil)
+    request = Net::HTTP::Get.new("/api/stream", "Origin" => origin)
+    request["Range"] = range if range
+    Net::HTTP.start("127.0.0.1", @nginx_port) { |http| http.request(request) }
+  end
 
   def write_overrides
     override = {
@@ -95,7 +119,9 @@ class NginxRangeTest < Minitest::Test
       loop do
         socket = @upstream.accept
         request_line = socket.gets
+        headers = []
         while (line = socket.gets) && line != "\r\n"
+          headers << line
         end
         if request_line&.start_with?("POST /api/v1/organizations/1/drive_items/bulk_download ")
           socket.write("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\n" \
@@ -105,14 +131,22 @@ class NginxRangeTest < Minitest::Test
           next
         end
 
-        socket.write(<<~HTTP.gsub("\n", "\r\n"))
+        origin = headers.find { |header| header.match?(/\AOrigin:/i) }&.split(":", 2)&.last&.strip
+        cors_headers = []
+        if %w[http://127.0.0.1:3000 http://localhost:3000].include?(origin)
+          cors_headers = ["Access-Control-Allow-Origin: #{origin}",
+                          "Access-Control-Allow-Credentials: true",
+                          "Access-Control-Expose-Headers: Content-Disposition, X-Request-ID",
+                          "Vary: Origin"]
+        end
+        response_headers = <<~HTTP.lines.map(&:chomp)
           HTTP/1.1 200 OK
           X-Accel-Redirect: /internal/storage/drive_items/range.txt
           Content-Type: text/plain
           Content-Length: 0
           Connection: close
-
         HTTP
+        socket.write((response_headers + cors_headers + ["", ""]).join("\r\n"))
         socket.close
       end
     rescue IOError, Errno::EBADF
