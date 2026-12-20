@@ -16,7 +16,6 @@ module Lx
 
       JSON.parse(pathname.read)
     rescue JSON::ParserError
-      delete(path)
       nil
     end
 
@@ -52,27 +51,47 @@ module Lx
       service = @config.service(name)
       current = status(name)
       return current if %i[running unhealthy].include?(current.state)
+      if current.state == :stale && !clear_inactive_record(service)
+        raise CommandError, "Cannot start #{name}: its recorded process group cannot be verified"
+      end
 
-      check_port!(service)
+      check_listener!(service)
       pid = @backend.spawn(
         command: service.command,
-        env: @config.local_environment.merge(service.env),
+        env: @config.process_environment(service),
         cwd: service.cwd,
         log_path: service.log_path
       )
       identity = wait_for_identity(pid)
       unless identity
-        @backend.signal(pid, "TERM")
         raise CommandError, "#{name} exited before its process identity could be recorded"
       end
 
-      @store.write(service.pid_path, state_record(service, pid, identity))
-      wait_until_healthy(service, pid)
+      record = state_record(service, pid, identity)
+      @store.write(service.pid_path, record)
+      begin
+        wait_until_healthy(service, pid)
+      rescue Error
+        stop(name)
+        raise
+      end
       Status.new(service.name, :running, pid, "started")
     end
 
     def start_all
-      @config.managed_service_names.map { |name| start(name) }
+      started_here = []
+      @config.managed_service_names.map do |name|
+        status = start(name)
+        started_here << name if status.detail == "started"
+        status
+      end
+    rescue Error
+      started_here&.reverse_each do |name|
+        stop(name)
+      rescue Error
+        nil
+      end
+      raise
     end
 
     def stop(name)
@@ -82,31 +101,42 @@ module Lx
 
       pid = Integer(record["pid"], exception: false)
       unless owned_process?(pid, record)
-        @store.delete(service.pid_path)
-        return Status.new(service.name, :stale, nil, "removed stale PID")
+        if clear_inactive_record(service, pid:)
+          return Status.new(service.name, :stopped, nil, "process group is gone; removed stale record")
+        end
+        return Status.new(service.name, :stale, nil, "could not verify PID; kept the record")
       end
 
-      @backend.signal(pid, "TERM")
+      signal_recorded_process(pid, record, "TERM")
       deadline = @backend.monotonic + @config.stop_timeout
-      while @backend.alive?(pid) && @backend.monotonic < deadline
+      while @backend.group_alive?(record_group_id(pid, record)) && @backend.monotonic < deadline
         @backend.sleep(0.1)
       end
-      if @backend.alive?(pid)
-        @backend.signal(pid, "KILL")
-        @backend.sleep(0.1)
+      if @backend.group_alive?(record_group_id(pid, record))
+        signal_recorded_process(pid, record, "KILL")
+        kill_deadline = @backend.monotonic + 1
+        while @backend.group_alive?(record_group_id(pid, record)) && @backend.monotonic < kill_deadline
+          @backend.sleep(0.05)
+        end
       end
-      raise CommandError, "#{name} did not stop" if @backend.alive?(pid)
+      raise CommandError, "#{name} process group did not stop" if @backend.group_alive?(record_group_id(pid, record))
 
       @store.delete(service.pid_path)
       Status.new(service.name, :stopped, nil, "stopped")
     end
 
     def stop_all
-      @config.managed_service_names.reverse.map { |name| stop(name) }
+      @config.managed_service_names.reverse.map do |name|
+        stop(name)
+      rescue Error => error
+        Status.new(name, :failed, nil, error.message)
+      end
     end
 
     def restart_all
-      stop_all
+      stopped = stop_all
+      return stopped unless stopped.all? { |status| status.state == :stopped }
+
       start_all
     end
 
@@ -117,8 +147,7 @@ module Lx
 
       pid = Integer(record["pid"], exception: false)
       unless owned_process?(pid, record)
-        @store.delete(service.pid_path)
-        return Status.new(service.name, :stale, nil, "removed stale PID")
+        return Status.new(service.name, :stale, nil, "could not verify PID; kept the record")
       end
 
       if service.healthcheck && !@health_probe.healthy?(service.healthcheck)
@@ -135,7 +164,42 @@ module Lx
     private
 
     def owned_process?(pid, record)
-      pid&.positive? && @backend.alive?(pid) && @backend.identity(pid) == record["identity"]
+      return false unless pid&.positive? && @backend.alive?(pid)
+      return false unless @backend.group_id(pid) == record_group_id(pid, record)
+
+      if record["identity_format"] == "proc-v1"
+        @backend.identity(pid) == record["identity"]
+      elsif record["started_at"]
+        @backend.started_at_matches?(pid, record["started_at"])
+      else
+        @backend.legacy_identity(pid) == record["identity"]
+      end
+    end
+
+    def record_group_id(pid, record)
+      Integer(record["process_group_id"] || pid, exception: false)
+    end
+
+    def signal_recorded_process(pid, record, name)
+      if record["identity_format"] == "proc-v1"
+        @backend.signal(pid, name)
+      else
+        @backend.signal_group(record_group_id(pid, record), name)
+      end
+    end
+
+    def clear_inactive_record(service, pid: nil)
+      record = @store.read(service.pid_path)
+      return true unless record
+
+      pid ||= Integer(record["pid"], exception: false)
+      return false unless pid&.positive?
+      group_id = record_group_id(pid, record)
+      return false unless group_id&.positive?
+      return false if @backend.group_alive?(group_id)
+
+      @store.delete(service.pid_path)
+      true
     end
 
     def wait_for_identity(pid)
@@ -150,7 +214,11 @@ module Lx
       nil
     end
 
-    def check_port!(service)
+    def check_listener!(service)
+      if service.unix_socket && @port_probe.unix_open?(service.unix_socket)
+        raise CommandError, "Unix socket #{service.unix_socket} is already in use; refusing to start #{service.name}"
+      end
+
       conflict = service.ports.find { |port| @port_probe.open?("127.0.0.1", port) }
       return unless conflict
 
@@ -158,19 +226,23 @@ module Lx
     end
 
     def wait_until_healthy(service, pid)
-      return unless service.healthcheck
+      return unless service.healthcheck || service.unix_socket
 
       deadline = @backend.monotonic + @config.health_timeout
       loop do
         raise CommandError, "#{service.name} exited during startup; see #{service.log_path}" unless @backend.alive?(pid)
-        return if @health_probe.healthy?(service.healthcheck)
+        ready = if service.unix_socket
+                  @port_probe.unix_open?(service.unix_socket)
+                else
+                  @health_probe.healthy?(service.healthcheck)
+                end
+        return if ready && @backend.alive?(pid)
         break if @backend.monotonic >= deadline
 
         @backend.sleep(0.2)
       end
 
-      stop(service.name)
-      raise CommandError, "#{service.name} healthcheck timed out: #{service.healthcheck}"
+      raise CommandError, "#{service.name} healthcheck timed out: #{service.healthcheck || service.unix_socket}"
     end
 
     def state_record(service, pid, identity)
@@ -178,6 +250,8 @@ module Lx
         "name" => service.name,
         "pid" => pid,
         "identity" => identity,
+        "identity_format" => "proc-v1",
+        "process_group_id" => pid,
         "command" => service.command,
         "cwd" => service.cwd.to_s,
         "stdout" => service.log_path.to_s,

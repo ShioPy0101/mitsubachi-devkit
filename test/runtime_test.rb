@@ -25,9 +25,10 @@ class RuntimeTest < Minitest::Test
   def test_必要なruntimeディレクトリを冪等に作成する
     2.times { @runtime.prepare_directories! }
 
-    %w[logs pids storage/drive_items tmp nginx adminer].each do |relative|
+    %w[logs pids storage/drive_items tmp nginx nginx/proxy_temp adminer].each do |relative|
       assert @config.runtime_root.join(relative).directory?
     end
+    assert_equal 0o700, @config.runtime_root.join("nginx/proxy_temp").stat.mode & 0o777
   end
 
   def test_既存のローカル設定を上書きしない
@@ -45,6 +46,7 @@ class RuntimeTest < Minitest::Test
     path = @runtime.render_nginx!
 
     assert_includes path.read, "listen 127.0.0.1:8080"
+    assert_includes path.read, "proxy_temp_path #{@config.runtime_root}/nginx/proxy_temp;"
     assert_includes path.read, "alias #{@config.runtime_root}/storage/drive_items/"
     assert_includes path.read, "add_header Accept-Ranges bytes always"
   end

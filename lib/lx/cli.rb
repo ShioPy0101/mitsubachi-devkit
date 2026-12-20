@@ -15,6 +15,7 @@ module Lx
     def initialize(argv, root: Pathname(__dir__).join("../..").expand_path, output: $stdout, error: $stderr,
                    runner: CommandRunner.new)
       @argv = argv.dup
+      @ai = !!@argv.delete("--ai")
       @root = Pathname(root)
       @output = output
       @error = error
@@ -29,6 +30,7 @@ module Lx
       when "doctor" then doctor
       when "setup" then setup
       when "pm" then process_command
+      when "ai" then ai_command
       else
         @error.puts("Unknown command: #{command}")
         print_help(2)
@@ -44,7 +46,7 @@ module Lx
     private
 
     def config
-      @config ||= Config.new(root: @root)
+      @config ||= Config.new(root: @root, ai: @ai)
     end
 
     def database
@@ -89,6 +91,23 @@ module Lx
       end
     end
 
+    def ai_command
+      action = @argv.shift
+      script = case action
+               when "seed" then "ai_seed.rb"
+               when "system-admin" then "ai_system_admin.rb"
+               when "accounts" then "ai_accounts.rb"
+               else raise ConfigError, "Usage: lx ai <seed|system-admin|accounts>"
+               end
+
+      reject_arguments!("ai #{action}")
+      config.ensure_safe!
+      ruby = config.service("ruby")
+      @runner.run!("bin/rails", "runner", @root.join("config", script).to_s,
+                   env: config.local_environment.merge(ruby.env), chdir: ruby.cwd, output: @output)
+      0
+    end
+
     def pm_start
       reject_arguments!("pm start")
       statuses = Environment.new(
@@ -103,13 +122,17 @@ module Lx
 
     def pm_stop
       reject_arguments!("pm stop")
-      process_manager.stop_all.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
-      0
+      statuses = process_manager.stop_all
+      statuses.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
+      statuses.all? { |status| status.state == :stopped } ? 0 : 1
     end
 
     def pm_restart
       reject_arguments!("pm restart")
-      process_manager.stop_all.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
+      statuses = process_manager.stop_all
+      statuses.each { |status| @output.puts(format("%-10s %s", status.name, status.detail)) }
+      return 1 unless statuses.all? { |status| status.state == :stopped }
+
       pm_start
     end
 
@@ -120,7 +143,7 @@ module Lx
       @output.puts("Mitsubachi Local Environment\n")
       @output.puts(format("%-12s %-12s %s", "SERVICE", "STATUS", "PID"))
       statuses.each { |status| @output.puts(format("%-12s %-12s %s", status.name, status.state, status.pid || "-")) }
-      @output.puts(format("%-12s %-12s %s", "postgres", postgres ? "available" : "unavailable", "-"))
+      @output.puts(format("%-12s %-12s %s", "postgres", postgres ? "available" : "unavailable", "-")) unless config.managed_postgres?
       print_urls
       statuses.all? { |status| status.state == :running } && postgres ? 0 : 1
     end
@@ -155,24 +178,30 @@ module Lx
 
     def print_help(code)
       @output.puts <<~HELP
-        Usage: lx <command>
+        Usage: lx <command> [--ai]
 
           setup              Initialize local files, dependencies, and database
           doctor             Diagnose the development environment without changing it
           pm <command>       Start, stop, restart, inspect, or view service logs
+          ai seed            Create local AI processing settings scenarios
+          ai system-admin    Create the local system administrator
+          ai promote-system-admin <email> Promote an existing local account
+          ai accounts        List local AI development accounts
       HELP
       code
     end
 
     def print_pm_help(code)
       @output.puts <<~HELP
-        Usage: lx pm <command>
+        Usage: lx pm <command> [--ai]
 
           start              Start all local services idempotently
           stop               Stop only services started by this devkit
           restart            Stop and start managed services
           status             Show service and PostgreSQL status
           logs [service]     Follow all logs or one service log
+
+          --ai               Include the AI development services
       HELP
       code
     end
