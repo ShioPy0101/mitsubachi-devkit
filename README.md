@@ -281,6 +281,12 @@ database:
 
 `initdb` と `postgres` をPATHに通し、通常のOSユーザーで実行します。DevKitは自分の `runtime/postgres` に専用データディレクトリとUnixソケットを作成します。TCPは待ち受けません。通常の `setup` または `pm start` でDBを準備し、`pm stop` でDevKit管理のインスタンスを停止します。既存DBからのデータ移行は別作業です。
 
+### Ruby の認可スキーマが異なるブランチを試す場合
+
+`users.role` の enum を使う Ruby と、`users.system_admin` に移行した Ruby は開発DBを分けます。同じ開発DBで切り替えると、前者で enum の属性型が見つからなくなります。DevKit はその組み合わせを検出し、Rails のマイグレーションや AI シードを開始する前に停止します。
+
+既存 DB が共有 PostgreSQL 上にある場合は、上記の `database.managed: true` で DevKit 専用 DB を作成できます。切り替える前にサービスを停止し、検証ブランチの `db/schema.rb` がそのブランチの内容になっていることを確認してください。既存 DB と既存のスキーマファイルは DevKit が自動で初期化し直すことはありません。
+
 ### MockとLive
 
 既定のMockはキー不要で、Workers AIとGeminiへリクエストを送らず、Gatewayがサンプルの文字起こしと要約を返します。ローカルGatewayは `http://127.0.0.1:8787` です。

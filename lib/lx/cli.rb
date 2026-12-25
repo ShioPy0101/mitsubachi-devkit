@@ -102,6 +102,7 @@ module Lx
 
       reject_arguments!("ai #{action}")
       config.ensure_safe!
+      database.ensure_user_role_schema!
       ruby = config.service("ruby")
       @runner.run!("bin/rails", "runner", @root.join("config", script).to_s,
                    env: config.local_environment.merge(ruby.env), chdir: ruby.cwd, output: @output)
